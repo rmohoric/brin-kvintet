@@ -1,0 +1,20 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner() {
+      return request.auth != null && request.auth.token.email_verified == true
+        && request.auth.token.email == 'rmohoric9@gmail.com';
+    }
+    function member() {
+      return owner() || (request.auth != null && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/members/list)
+        && request.auth.token.email in get(/databases/$(database)/documents/members/list).data.emails);
+    }
+    match /lyrics/{id} { allow read: if member(); allow write: if owner(); }
+    match /members/{id} { allow read, write: if owner(); }
+    match /{coll}/{id} {
+      allow read: if coll != 'lyrics' && coll != 'members';
+      allow write: if owner();
+    }
+  }
+}
