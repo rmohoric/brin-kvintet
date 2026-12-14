@@ -209,6 +209,52 @@ main td{white-space:nowrap}
 @keyframes pulse{50%{opacity:.6}}
 .livebtn{position:fixed;right:16px;bottom:16px;z-index:30;background:#d92d2d!important;color:#fff!important;border:0!important;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.35);border-radius:8px}
 .ro .lead{display:none!important}
+
+/* ---- polish ---- */
+[hidden]{display:none!important}
+#auth{background:#0d1a33;color:#fff;border:1.5px solid rgba(255,255,255,.35);font-size:12px;letter-spacing:.06em;min-height:36px;padding:6px 14px}
+#auth:hover{border-color:#fff;background:rgba(255,255,255,.08)}
+@media(min-width:801px){header .wrap{position:relative}#auth{position:absolute;right:16px;bottom:14px;margin:0;float:none}nav{padding-right:120px}}
+.sv-inline:empty{display:none}
+.ph{align-items:center}
+.ph:has(label){align-items:flex-end}
+.ph:has(label) h2{padding-bottom:4px}
+.ph label input{min-height:44px}
+.bar{align-items:center}
+.sitem{padding:6px 0}
+.sitem .srow{min-height:44px}
+.sitem button.x{min-height:40px}
+.sitem button:not(.srow):not(.x){min-height:40px;width:40px;padding:0;display:inline-grid;place-items:center}
+.tog{min-height:44px}
+button{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.srow{justify-content:flex-start}
+td input[type=date],td input[type=time]{min-width:9.5em}
+@media(max-width:800px){
+ .ph>h2,.ph>h2.grow{flex:1 0 auto;max-width:100%}
+ .ph:has(#mtitle) h2,.ph:has(#mtitle-v) h2{flex:1 1 100%}
+ .ph:has(#mtitle) .grow,.ph:has(#mtitle-v) .grow{display:none}
+ .ph:has(#mtitle) [data-act=addGig],.ph:has(#mtitle-v) [data-act=addGig]{margin-left:auto;padding:8px 12px}
+ .ph:has(#mtitle) [data-act=mprev],.ph:has(#mtitle) [data-act=mnext],.ph:has(#mtitle-v) [data-act=mprev],.ph:has(#mtitle-v) [data-act=mnext]{width:44px;padding:0}
+ .ph:has(#mtitle) [data-act=mtoday],.ph:has(#mtitle-v) [data-act=mtoday]{padding:8px 12px}
+ .ph:has(#mtitle),.ph:has(#mtitle-v){gap:8px}
+ .ph:has(.tog) h2{flex:1 1 100%}
+ .ph:has(.tog) .tog{margin-right:auto}
+ .ph:has(label){align-items:stretch}
+ .ph:has(label) h2{flex:1 1 100%}
+ .ph:has(label) label{flex:1 1 30%}
+ .ph:has(label) label:first-of-type{flex:1 1 60%}
+ .ph:has(label) button{flex:1 1 100%}
+}
+@media(max-width:760px){
+ .stack tr{position:relative;padding:12px 48px 12px 0}
+ .stack td{padding-inline-start:7em}
+ .stack td::before{width:6.5em;margin-inline-start:-7em;padding-top:12px;font-weight:500}
+ .stack td:last-child:has(.x){position:absolute;top:8px;right:0;padding:0}
+ .stack td:last-child:has(.x)::before{display:none}
+ .stack td .num,.stack td input{text-align:left}
+ .stack td.c{text-align:left;padding-top:12px;line-height:1.5}
+ .stack td .ch{width:64px;text-align:center}
+}
 /* ---- mobile first ---- */
 .back{display:none;margin-bottom:10px}
 .savest{position:fixed;left:12px;bottom:12px;z-index:25;padding:8px 14px;border-radius:6px;font:600 14px/1.2 Inter,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.25);color:#fff;background:#1f2937}
@@ -543,7 +589,7 @@ function drawSets(){
  const ids=(l.songs||[]).filter(id=>S.songs[id]),tot=ids.reduce((a,id)=>a+durSec(S.songs[id].dur),0);
  ed.innerHTML=`<button class="back" data-act="backSet">‹ Vse setliste</button><div class="ph"><input class="big grow" data-c="setlists" data-id="${esc(selSet)}" data-f="name" value="${esc(l.name)}" placeholder="Ime setliste" aria-label="Ime setliste"><button class="main" data-act="stageSet">▶ Na oder</button><button class="x" data-act="del" data-c="setlists" data-id="${esc(selSet)}" aria-label="Izbriši setlisto">×</button></div>
   <p class="note">${ids.length} pesmi${tot?' · '+Math.floor(tot/60)+' min':''}</p>
-  <div>${ids.map((id,i)=>{const s=S.songs[id];return `<div class="sitem"><span class="n" style="width:28px;text-align:right;font:700 15px Outfit;opacity:.6">${i+1}</span><button class="srow t" data-act="openSong" data-id="${esc(id)}"><span><b>${esc(s.title)}</b><small>${esc(s.artist||'')}</small></span>${s.key?`<span class="k">${esc(s.key)}</span>`:''}</button><span class="edc"><button data-act="mvUp" data-i="${i}" aria-label="Gor">↑</button><button data-act="mvDn" data-i="${i}" aria-label="Dol">↓</button><button class="x" data-act="rmFromSet" data-i="${i}" aria-label="Odstrani iz setliste">×</button></span></div>`}).join('')||'<div class="empty">Setlista je prazna.</div>'}</div>
+  <div>${ids.map((id,i)=>{const s=S.songs[id];return `<div class="sitem"><span class="n" style="width:28px;text-align:right;font:700 17px 'Barlow Condensed',sans-serif;opacity:.6">${i+1}</span><button class="srow t" data-act="openSong" data-id="${esc(id)}"><span><b>${esc(s.title)}</b><small>${esc(s.artist||'')}</small></span>${s.key?`<span class="k">${esc(s.key)}</span>`:''}</button><span class="edc"><button data-act="mvUp" data-i="${i}" aria-label="Gor">↑</button><button data-act="mvDn" data-i="${i}" aria-label="Dol">↓</button><button class="x" data-act="rmFromSet" data-i="${i}" aria-label="Odstrani iz setliste">×</button></span></div>`}).join('')||'<div class="empty">Setlista je prazna.</div>'}</div>
   <div class="bar edc" style="margin-top:12px"><input id="addsong" list="dl-songs" placeholder="Dodaj pesem: začni tipkati naslov" aria-label="Dodaj pesem v setlisto" style="flex:1;background:var(--soft)"><button class="main" data-act="addToSet">Dodaj</button></div>`;
 }
 function saveSetSongs(arr){const l=S.setlists[selSet];if(!l)return;put('setlists',selSet,{...l,songs:arr});draw()}
