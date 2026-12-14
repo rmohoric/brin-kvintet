@@ -209,6 +209,49 @@ main td{white-space:nowrap}
 @keyframes pulse{50%{opacity:.6}}
 .livebtn{position:fixed;right:16px;bottom:16px;z-index:30;background:#d92d2d!important;color:#fff!important;border:0!important;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.35);border-radius:8px}
 .ro .lead{display:none!important}
+/* ---- mobile first ---- */
+.back{display:none;margin-bottom:10px}
+.savest{position:fixed;left:12px;bottom:12px;z-index:25;padding:8px 14px;border-radius:6px;font:600 14px/1.2 Inter,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.25);color:#fff;background:#1f2937}
+.savest.ok{background:#15803d}.savest.busy{background:#1f5fd6}.savest.dirty{background:#b45309}.savest.bad{background:#b91c1c}
+.savest[hidden]{display:none}
+.sv-inline{position:static;box-shadow:none;font-size:12px;padding:5px 8px;white-space:nowrap}
+.ro .savest,.ro .back+.ph .sv-inline{display:none}
+@media(max-width:800px){
+ header{position:sticky;z-index:15}
+ header .art{opacity:.35}
+ .top{padding:12px 0 8px;gap:8px 12px}
+ .logo{width:42px;height:42px;border-radius:8px}
+ .top h1{font-size:24px}
+ .top p{display:none}
+ .stats{order:3;width:100%;flex-wrap:nowrap;overflow-x:auto;gap:6px;scrollbar-width:none}
+ .stat{min-width:auto;padding:5px 10px;flex:none}.stat b{font-size:20px;display:inline;margin-right:4px}.stat span{font-size:10px}
+ #auth{position:absolute;top:14px;right:16px;margin:0;float:none;min-height:36px;padding:6px 12px;font-size:12px;max-width:45vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .login{position:absolute;top:56px;right:12px;left:12px;z-index:5;background:#0d1a33;padding:10px;border-radius:8px}
+ .login input{max-width:none;flex:1}
+ nav a{flex:none;padding:12px 14px;font-size:17px;min-height:48px}
+ .top>div:nth-child(2){padding-right:96px}
+ .top h1{font-size:20px;line-height:1.1}
+ main{padding:12px 0 90px}
+ .wrap{padding:0 10px}
+ .panel{padding:14px;border-radius:8px;margin-bottom:14px}
+ .ph h2{font-size:22px}
+ .split.picked>.panel:first-child{display:none}
+ .split:not(.picked)>.panel:last-child{display:none}
+ .back{display:inline-flex}
+ #sedit .ph .big,#setedit .ph .big{flex:1 1 100%;font-size:24px!important}
+ #sedit .ph .sv-inline{order:3}
+ .slist{max-height:none}
+ .srow{min-height:56px}
+ .grid2{grid-template-columns:1fr 1fr}
+ .bar button,.ph button{min-height:44px}
+ .cats{grid-template-columns:1fr}
+ .sbot{padding:10px}.sbot button{flex:1;min-height:60px;font-size:18px}
+ .stop button{min-height:44px}
+ .sbody{padding:8px 14px 30px}
+ #toast{bottom:64px}
+ .cal{gap:3px}.day{min-height:52px;padding:3px;border-radius:4px}.day b{font-size:13px}
+}
+
 .btnlike{display:inline-flex;align-items:center;min-height:44px;padding:8px 18px;border:1.5px solid var(--line);border-radius:6px;font-weight:600}
 .ro .own{display:none!important}
 @media(prefers-reduced-motion:reduce){.livetag{animation:none}}
@@ -346,6 +389,7 @@ main td{white-space:nowrap}
 <div id="stage" hidden><div class="stop"><button data-act="stClose" aria-label="Zapri">✕</button><span id="stpos"></span><span class="grow"></span><span id="stlive" class="livetag" hidden></span><button data-act="stLead" id="stlead" class="lead" hidden>📡 Vodi vse</button><button data-act="stSmall" aria-label="Manjša pisava">A−</button><button data-act="stBig" aria-label="Večja pisava">A+</button></div>
  <div class="sbody" id="stbody"></div>
  <div class="sbot"><button data-act="stPrev">‹ Prejšnja</button><button data-act="stNext" class="main">Naslednja ›</button></div></div>
+<div id="savest" class="savest" hidden role="status" aria-live="polite"></div>
 <div id="toast" hidden role="status"><span id="tmsg"></span><button id="tundo" hidden>Razveljavi</button></div>
 <script>
 {
@@ -359,15 +403,21 @@ let dsk=null,db=null,dirty=false,undo=null,tt=null,dls=null;
 const q={};
 const LS='brin-oprema-v1';
 function local(){try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}}
+let SV={n:0,err:0,t:null};
+function svShow(){const e=$('#savest');if(!e)return;e.hidden=false;e.className='savest '+(SV.err?'bad':SV.n?'busy':SV.dirty?'dirty':'ok');
+ e.textContent=SV.err?'⚠ Ni shranjeno – preveri povezavo':SV.n?'Shranjujem…':SV.dirty?'● Neshranjene spremembe':'✓ Shranjeno '+new Date().toLocaleTimeString('sl-SI',{hour:'2-digit',minute:'2-digit'});
+ const se=$('#songsave');if(se){se.className=e.className;se.textContent=e.textContent}
+ clearTimeout(SV.t);if(!SV.n&&!SV.err&&!SV.dirty)SV.t=setTimeout(()=>{e.hidden=true},4000)}
+function track(pr){SV.n++;SV.err=0;svShow();return pr.then(()=>{SV.n--;svShow()},er=>{SV.n--;SV.err=1;svShow();throw er})}
 function put(c,id,obj){
  S[c][id]=obj;
  if(!db){local();return}
  const k=c+'/'+id;
  if(c==='songs'){const {lyrics,...rest}=obj;const t=lyrics||'';
-  q[k]=(q[k]||Promise.resolve()).then(()=>db.doc(k).set(rest)).catch(e=>toast('Ni shranjeno: '+(e&&e.message||e)));
-  if(t!==(LYR[id]||'')){LYR[id]=t;const lk='lyrics/'+id;q[lk]=(q[lk]||Promise.resolve()).then(()=>db.doc(lk).set({text:t})).catch(e=>toast('Besedilo ni shranjeno: '+(e&&e.message||e)))}
+  q[k]=(q[k]||Promise.resolve()).then(()=>track(db.doc(k).set(rest))).catch(e=>toast('Ni shranjeno: '+(e&&e.message||e)));
+  if(t!==(LYR[id]||'')){LYR[id]=t;const lk='lyrics/'+id;q[lk]=(q[lk]||Promise.resolve()).then(()=>track(db.doc(lk).set({text:t}))).catch(e=>toast('Besedilo ni shranjeno: '+(e&&e.message||e)))}
   return}
- q[k]=(q[k]||Promise.resolve()).then(()=>db.doc(k).set(obj)).catch(e=>toast('Ni shranjeno: '+(e&&e.message||e)));
+ q[k]=(q[k]||Promise.resolve()).then(()=>track(db.doc(k).set(obj))).catch(e=>toast('Ni shranjeno: '+(e&&e.message||e)));
 }
 const LYR={};function mergeLyr(){for(const [id,s] of Object.entries(S.songs))s.lyrics=LYR[id]||''}
 function remove(c,id,label){
@@ -473,11 +523,11 @@ function drawSongs(){
  const rows=q?all.filter(s=>norm(s.title+' '+s.artist).includes(q)):all;
  $('#slist').innerHTML=rows.length?rows.map(s=>`<button class="srow${s.id===selSong?' on':''}" data-act="pickSong" data-id="${esc(s.id)}"><span><b>${esc(s.title||'Brez naslova')}</b><small>${esc(s.artist||'')}</small></span>${s.key?`<span class="k">${esc(s.key)}</span>`:''}</button>`).join(''):'<div class="empty">Ni pesmi.</div>';
  const s=S.songs[selSong];const ed=$('#sedit');
- if(!s){ed.innerHTML='<div class="empty">Izberi pesem na levi ali dodaj novo.</div>';return}
+ $('#v-pesmi .split').classList.toggle('picked',!!s);if(!s){ed.innerHTML='<div class="empty">Izberi pesem na levi ali dodaj novo.</div>';return}
  const ro=document.body.classList.contains('ro');
  const f=(k,ph,cls)=>`<input class="${cls||''}" data-c="songs" data-id="${esc(selSong)}" data-f="${k}" value="${esc(s[k])}" placeholder="${ph}" aria-label="${ph}">`;
  const inSets=setsArr().filter(l=>(l.songs||[]).includes(selSong)).map(l=>l.name).join(', ');
- ed.innerHTML=`<div class="ph">${f('title','Naslov','big grow')}<button class="main" data-act="stageSong">▶ Na oder</button><button class="x" data-act="del" data-c="songs" data-id="${esc(selSong)}" aria-label="Izbriši pesem">×</button></div>
+ ed.innerHTML=`<button class="back" data-act="backSong">‹ Vse pesmi</button><div class="ph">${f('title','Naslov','big grow')}<span id="songsave" class="savest ok sv-inline"></span><button class="main" data-act="stageSong">▶ Na oder</button><button class="x" data-act="del" data-c="songs" data-id="${esc(selSong)}" aria-label="Izbriši pesem">×</button></div>
   <div class="grid2"><label>Izvajalec${f('artist','Izvajalec')}</label><label>Tonaliteta${f('key','npr. B-es-as')}</label><label>Trajanje${f('dur','npr. 3:20')}</label></div>
   <label class="lab">Besedilo in akordi<textarea data-c="songs" data-id="${esc(selSong)}" data-f="lyrics" rows="18" placeholder="Besedilo, akordi …">${esc(s.lyrics||'')}</textarea></label>
   <p class="note">${inSets?'V setlistah: '+esc(inSets):'Ni v nobeni setlisti.'}</p>`;
@@ -485,12 +535,13 @@ function drawSongs(){
 }
 const durSec=s=>{const m=String(s||'').match(/^(\d+):(\d{1,2})$/);return m?+m[1]*60+ +m[2]:0};
 function drawSets(){
+ setTimeout(()=>{const sp=$('#v-setliste .split');if(sp)sp.classList.toggle('picked',!!(selSet&&S.setlists[selSet]))},0);
  const all=setsArr();
  $('#setlist').innerHTML=all.length?all.map(l=>`<button class="srow${l.id===selSet?' on':''}" data-act="pickSet" data-id="${esc(l.id)}"><span><b>${esc(l.name||'Brez imena')}</b><small>${(l.songs||[]).length} pesmi</small></span></button>`).join(''):'<div class="empty">Ni setlist.</div>';
  const l=S.setlists[selSet],ed=$('#setedit');
  if(!l){ed.innerHTML='<div class="empty">Izberi setlisto na levi ali naredi novo.</div>';return}
  const ids=(l.songs||[]).filter(id=>S.songs[id]),tot=ids.reduce((a,id)=>a+durSec(S.songs[id].dur),0);
- ed.innerHTML=`<div class="ph"><input class="big grow" data-c="setlists" data-id="${esc(selSet)}" data-f="name" value="${esc(l.name)}" placeholder="Ime setliste" aria-label="Ime setliste"><button class="main" data-act="stageSet">▶ Na oder</button><button class="x" data-act="del" data-c="setlists" data-id="${esc(selSet)}" aria-label="Izbriši setlisto">×</button></div>
+ ed.innerHTML=`<button class="back" data-act="backSet">‹ Vse setliste</button><div class="ph"><input class="big grow" data-c="setlists" data-id="${esc(selSet)}" data-f="name" value="${esc(l.name)}" placeholder="Ime setliste" aria-label="Ime setliste"><button class="main" data-act="stageSet">▶ Na oder</button><button class="x" data-act="del" data-c="setlists" data-id="${esc(selSet)}" aria-label="Izbriši setlisto">×</button></div>
   <p class="note">${ids.length} pesmi${tot?' · '+Math.floor(tot/60)+' min':''}</p>
   <div>${ids.map((id,i)=>{const s=S.songs[id];return `<div class="sitem"><span class="n" style="width:28px;text-align:right;font:700 15px Outfit;opacity:.6">${i+1}</span><button class="srow t" data-act="openSong" data-id="${esc(id)}"><span><b>${esc(s.title)}</b><small>${esc(s.artist||'')}</small></span>${s.key?`<span class="k">${esc(s.key)}</span>`:''}</button><span class="edc"><button data-act="mvUp" data-i="${i}" aria-label="Gor">↑</button><button data-act="mvDn" data-i="${i}" aria-label="Dol">↓</button><button class="x" data-act="rmFromSet" data-i="${i}" aria-label="Odstrani iz setliste">×</button></span></div>`}).join('')||'<div class="empty">Setlista je prazna.</div>'}</div>
   <div class="bar edc" style="margin-top:12px"><input id="addsong" list="dl-songs" placeholder="Dodaj pesem: začni tipkati naslov" aria-label="Dodaj pesem v setlisto" style="flex:1;background:var(--soft)"><button class="main" data-act="addToSet">Dodaj</button></div>`;
@@ -559,7 +610,9 @@ const typing=()=>{const a=document.activeElement;return a&&a.matches&&a.matches(
 function render(){if(typing()){dirty=true;return}dirty=false;draw()}
 document.addEventListener('focusout',()=>setTimeout(()=>{if(dirty&&!typing()){dirty=false;draw()}},0));
 
-document.addEventListener('change',e=>{
+let ATT=null;document.addEventListener('input',e=>{const el=e.target;if(!el.dataset||!el.dataset.c||document.body.classList.contains('ro'))return;if(el.type==='checkbox')return;
+ SV.dirty=true;svShow();clearTimeout(ATT);ATT=setTimeout(()=>{SV.dirty=false;el.dispatchEvent(new Event('change',{bubbles:true}));svShow()},1200)});
+document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.c){clearTimeout(ATT);SV.dirty=false}
  const el=e.target,{c,id,f}=el.dataset;if(!c||!f||!S[c]||document.body.classList.contains('ro'))return;
  const v=el.dataset.f==='qty'&&el.type==='text'?(/∞|inf|neskon/i.test(el.value)?'∞':el.value.trim()===''?null:Math.max(0,Math.round(+el.value.replace(',','.'))||0)):el.type==='checkbox'?el.checked:el.type==='number'?(el.value===''?null:Math.max(0,Math.round(+el.value))):el.value.trim();
  const obj={...(S[c][id]||{})};if(obj[f]===v)return;obj[f]=v;
@@ -572,10 +625,12 @@ document.addEventListener('click',async e=>{
   const el=document.querySelector(`[data-id="${id}"][data-f="src"]`);if(el)el.focus()}
  if(a==='addOut'){const r=outputs(),out=r.reduce((m,x)=>Math.max(m,x.out||0),0)+1,id=uid();put('outputs',id,{out,name:'',who:'',type:'',cable:'',note:''});draw();
   const el=document.querySelector(`[data-id="${id}"][data-f="name"]`);if(el)el.focus()}
- if(a==='pickSong'){selSong=b.dataset.id;drawSongs()}
+ if(a==='pickSong'){selSong=b.dataset.id;drawSongs();if(innerWidth<=800)scrollTo(0,0)}
+ if(a==='backSong'){selSong=null;drawSongs()}
+ if(a==='backSet'){selSet=null;drawSets()}
  if(a==='openSong'){selSong=b.dataset.id;location.hash='#pesmi';drawSongs()}
  if(a==='addSong'){const id=uid();put('songs',id,{title:'',artist:'',key:'',dur:'',lyrics:'',notes:''});selSong=id;$('#sq').value='';draw();const el=document.querySelector(`[data-c="songs"][data-id="${id}"][data-f="title"]`);if(el)el.focus()}
- if(a==='pickSet'){selSet=b.dataset.id;drawSets()}
+ if(a==='pickSet'){selSet=b.dataset.id;drawSets();if(innerWidth<=800)scrollTo(0,0)}
  if(a==='addSet'){const id=uid();put('setlists',id,{name:'',songs:[]});selSet=id;draw();const el=document.querySelector(`[data-c="setlists"][data-id="${id}"][data-f="name"]`);if(el)el.focus()}
  if(a==='mvUp'||a==='mvDn'){const arr=[...(S.setlists[selSet].songs||[])].filter(id=>S.songs[id]),i=+b.dataset.i,j=a==='mvUp'?i-1:i+1;if(j>=0&&j<arr.length){[arr[i],arr[j]]=[arr[j],arr[i]];saveSetSongs(arr)}}
  if(a==='rmFromSet'){const arr=[...(S.setlists[selSet].songs||[])].filter(id=>S.songs[id]);arr.splice(+b.dataset.i,1);saveSetSongs(arr)}
@@ -633,7 +688,7 @@ function loaded(k){got[k]=true;if(Object.values(got).every(Boolean)){clearTimeou
  db={collection:c=>fdb.collection(c),doc:k=>fdb.doc(k)};
  const OWNER=String(C.owner||'').toLowerCase();let isOwner=false,unLyr=null;
  const setRole=()=>{document.body.classList.toggle('ro',!isOwner);$('#ownp').hidden=!isOwner;
-  const u=auth.currentUser;$('#auth').textContent=u?('Odjava ('+(u.email||'')+')'):'Prijava';render()};
+  const u=auth.currentUser;$('#auth').textContent=u?(innerWidth<=800?'Odjava':'Odjava ('+(u.email||'')+')'):'Prijava';$('#auth').title=u?(u.email||''):'';render()};
  $('#auth').onclick=()=>auth.currentUser?auth.signOut():auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>toast('Prijava ni uspela: '+(e&&e.message||e)));
  auth.onAuthStateChanged(u=>{isOwner=!!(u&&u.email&&u.email.toLowerCase()===OWNER);
   if(unLyr){unLyr();unLyr=null}for(const k in LYR)delete LYR[k];mergeLyr();
@@ -653,5 +708,6 @@ function loaded(k){got[k]=true;if(Object.values(got).every(Boolean)){clearTimeou
 })();
 }
 </script>
+<script>(()=>{const h=document.querySelector('header'),n=h&&h.querySelector('nav');const fit=()=>{if(!h||!n)return;h.style.top=innerWidth<=800?(-(h.offsetHeight-n.offsetHeight-4))+'px':''};addEventListener('resize',fit);new ResizeObserver(fit).observe(h);fit()})()</script>
 </body>
 </html>
