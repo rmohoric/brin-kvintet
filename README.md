@@ -1,6 +1,7 @@
 # Brin Kvintet
 
-Aplikacija benda: špili, vaje, pesmi, setliste (oder v živo), vhodi/izhodi in oprema.
+Aplikacija za člane benda: špili, vaje, pesmi in setliste (oder v živo).
+Ozvočenje (vhodi, izhodi, oprema) je v ločeni aplikaciji in ni del te strani.
 Stran: https://rmohoric.github.io/brin-kvintet/
 
 - Podatki so v Firebase (Firestore). Ureja samo skrbnik (prijava z Googlom).
