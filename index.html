@@ -335,6 +335,14 @@ td input[type=date],td input[type=time]{min-width:9.5em}
 .cakaj.obv{background:var(--card);border-left-color:var(--wine)}
 .odgs{display:flex;gap:8px 14px;align-items:center;flex-wrap:wrap;margin-top:10px}.odgs small{color:var(--mut);font-size:13px}
 .ro .odgs{display:none}
+/* ---- note ---- */
+.nst{margin:0 0 14px}.nst .bar{margin:0 0 6px;font-size:14px;color:var(--mut)}.nst .bar button{min-height:40px;padding:6px 12px}
+.nimg{display:grid;place-items:center;width:100%;background:#fff;color:#52607a;border-radius:4px;overflow:hidden;font-size:15px}
+.nimg img{display:block;width:100%;height:100%}
+.nimg button,#stage .nimg button{margin:8px;background:var(--wine);color:#fff}
+.srow .im{color:var(--mut);font-size:13px;white-space:nowrap;margin-left:auto}.srow .im+.k{margin-left:0}
+.sbody.noted{padding:0 0 40px}.sbody.noted h1{font-size:24px;margin:0;padding:0 12px}.sbody.noted .meta{font-size:15px;margin:0 0 6px;padding:0 12px}.sbody.noted .nxt{font-size:18px;margin-top:14px;padding:0 12px}
+.sheets{width:min(100%,1100px);margin:0 auto}.sheets .nimg{width:var(--nz,100%);border-radius:0;margin-bottom:6px}
 @media(max-width:760px){.stack tr.odg{border-top:0;padding:0 0 14px}.stack tr:has(+.odg){padding-bottom:4px}.stack tr.odg td{padding:0}.stack tr.odg td::before{display:none}.odgb button{flex:1}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -390,6 +398,7 @@ td input[type=date],td input[type=time]{min-width:9.5em}
 <div class="panel own" id="ownp" hidden>
  <div class="ph"><h2 class="grow">Skrbnik</h2></div>
  <label class="lab">Člani, ki vidijo besedila in kontakte (Gmail naslovi, ločeni z vejico)<textarea id="members" rows="2" placeholder="ime@gmail.com, ..."></textarea></label>
+ <label class="lab" style="margin-top:10px">Od teh namesto besedil vidijo svoje note (vsak si jih naloži sam)<textarea id="noters" rows="2" placeholder="ime@gmail.com, ..."></textarea></label>
  <div class="bar" style="margin-top:10px"><button data-act="saveMembers" class="main">Shrani člane</button><span class="grow"></span><button data-act="backup">Izvozi varnostno kopijo</button><label class="tog" style="cursor:pointer"><input type="file" id="restore" accept=".json,application/json" hidden><span class="btnlike">Uvozi kopijo (.json)</span></label></div>
 </div>
  </section>
@@ -443,9 +452,10 @@ td input[type=date],td input[type=time]{min-width:9.5em}
  <p class="instfoot" id="instfoot" hidden><button data-inst="go">Dodaj na domači zaslon</button></p>
 </main>
 <dialog id="instdlg" aria-labelledby="insth"><h2 id="insth">Dodaj na domači zaslon</h2><div id="instb"></div><div class="bar"><button class="main" data-inst="close" style="flex:1">Razumem</button><button data-inst="done" id="instdone" style="flex:1">Sem že dodal</button></div></dialog>
+<input type="file" id="notein" accept="application/pdf,image/*" multiple hidden>
 <datalist id="dl-songs"></datalist>
 <button id="livebtn" class="livebtn" data-act="liveJoin" hidden></button>
-<div id="stage" hidden><div class="stop"><button data-act="stClose" aria-label="Zapri">✕</button><span id="stpos"></span><span class="grow"></span><span id="stlive" class="livetag" hidden></span><button data-act="stLead" id="stlead" class="lead" hidden>📡 Vodi vse</button><button data-act="stSmall" aria-label="Manjša pisava">A−</button><button data-act="stBig" aria-label="Večja pisava">A+</button></div>
+<div id="stage" hidden><div class="stop"><button data-act="stClose" aria-label="Zapri">✕</button><span id="stpos"></span><span class="grow"></span><span id="stlive" class="livetag" hidden></span><button data-act="stLead" id="stlead" class="lead" hidden>📡 Vodi vse</button><button data-act="stSmall" aria-label="Manjše">A−</button><button data-act="stBig" aria-label="Večje">A+</button></div>
  <div class="sbody" id="stbody"></div>
  <div class="sbot"><button data-act="stPrev">‹ Prejšnja</button><button data-act="stNext" class="main">Naslednja ›</button></div></div>
 <div id="savest" class="savest" hidden role="status" aria-live="polite"></div>
@@ -589,7 +599,7 @@ function drawSongs(){
  const all=songsArr(),q=norm($('#sq').value);
  $('#scount').textContent=all.length?'('+all.length+')':'';
  const rows=q?all.filter(s=>norm(s.title+' '+s.artist).includes(q)):all;
- $('#slist').innerHTML=rows.length?rows.map(s=>`<button class="srow${s.id===selSong?' on':''}" data-act="pickSong" data-id="${esc(s.id)}"><span><b>${esc(s.title||'Brez naslova')}</b><small>${esc(s.artist||'')}</small></span>${s.key?`<span class="k">${esc(s.key)}</span>`:''}</button>`).join(''):'<div class="empty">Ni pesmi.</div>';
+ $('#slist').innerHTML=rows.length?rows.map(s=>`<button class="srow${s.id===selSong?' on':''}" data-act="pickSong" data-id="${esc(s.id)}"><span><b>${esc(s.title||'Brez naslova')}</b><small>${esc(s.artist||'')}</small></span>${noter&&NOTE[s.id]?'<span class="im">✓ note</span>':''}${s.key?`<span class="k">${esc(s.key)}</span>`:''}</button>`).join(''):'<div class="empty">Ni pesmi.</div>';
  const s=S.songs[selSong];const ed=$('#sedit');
  $('#v-pesmi .split').classList.toggle('picked',!!s);if(!s){ed.innerHTML='<div class="empty">Izberi pesem na levi ali dodaj novo.</div>';return}
  const ro=document.body.classList.contains('ro');
@@ -597,9 +607,10 @@ function drawSongs(){
  const inSets=setsArr().filter(l=>(l.songs||[]).includes(selSong)).map(l=>l.name).join(', ');
  ed.innerHTML=`<button class="back" data-act="backSong">‹ Vse pesmi</button><div class="ph">${f('title','Naslov','big grow')}<span id="songsave" class="savest ok sv-inline"></span><button class="main" data-act="stageSong">▶ Na oder</button><button class="x" data-act="del" data-c="songs" data-id="${esc(selSong)}" aria-label="Izbriši pesem">×</button></div>
   <div class="grid2"><label>Izvajalec${f('artist','Izvajalec')}</label><label>Tonaliteta${f('key','npr. B-es-as')}</label><label>Trajanje${f('dur','npr. 3:20')}</label></div>
-  <label class="lab">Besedilo in akordi<textarea data-c="songs" data-id="${esc(selSong)}" data-f="lyrics" rows="18" placeholder="Besedilo, akordi …">${esc(s.lyrics||'')}</textarea></label>
+  ${noter?noteEdit(selSong):''}${noter&&NOTE[selSong]?'':`<label class="lab">Besedilo in akordi<textarea data-c="songs" data-id="${esc(selSong)}" data-f="lyrics" rows="18" placeholder="Besedilo, akordi …">${esc(s.lyrics||'')}</textarea></label>`}
   <p class="note">${inSets?'V setlistah: '+esc(inSets):'Ni v nobeni setlisti.'}</p>`;
  if(ro)for(const x of ed.querySelectorAll('textarea'))x.readOnly=true;
+ noteFill(ed);
 }
 const durSec=s=>{const m=String(s||'').match(/^(\d+):(\d{1,2})$/);return m?+m[1]*60+ +m[2]:0};
 // Runde se računajo sproti iz vrstnega reda, zato v bazi ni ničesar dodatnega.
@@ -622,6 +633,66 @@ function drawSets(){
 }
 function saveSetSongs(arr){const l=S.setlists[selSet];if(!l)return;put('setlists',selSet,{...l,songs:arr});draw()}
 
+// Note: člani s seznama members/note vidijo namesto besedila svoje note, ki si jih naložijo sami.
+// note/{uid}_{pesem} = {uid,song,pages:[{id,w,h}],at}, vsaka stran je slika v noteStrani/{uid}_{id} = {d:bytes}
+// (dokument v bazi ima največ 1 MB, zato je vsaka stran svoj dokument in jo pred tem pomanjšamo).
+let noter=false,NOTE={},noteBusy='',noteFor=null,noteZ=100;
+const PG={},NOTE_MAX=12,NOTE_B=900000,NC='brin-note';
+const pgKey=id=>new URL('./_note/'+ME.uid+'_'+id,location.href).href;
+const pgCache=async()=>{try{return await caches.open(NC)}catch(e){return null}};
+// Stran se nikoli ne spremeni (nova slika dobi nov id), zato jo naprava hrani in je na odru takoj na voljo.
+function pgUrl(id){return PG[id]||(PG[id]=(async()=>{const me=ME,k=pgKey(id),c=await pgCache();let b=null;
+  const hit=c&&await c.match(k).catch(()=>null);if(hit)b=await hit.blob();
+  else{const d=await db.doc('noteStrani/'+me.uid+'_'+id).get();if(!d.exists)throw new Error('strani ni');b=new Blob([d.data().d.toUint8Array()],{type:'image/jpeg'});if(c&&ME===me)await c.put(k,new Response(b)).catch(()=>{})}
+  if(ME!==me)throw new Error('odjava');return URL.createObjectURL(b)})().catch(e=>{delete PG[id];throw e}))}
+function pgDrop(id){const p=PG[id];delete PG[id];if(p)p.then(u=>URL.revokeObjectURL(u)).catch(()=>{});if(ME){const k=pgKey(id);pgCache().then(c=>c&&c.delete(k)).catch(()=>{})}}
+function noteReset(wipe){noter=false;NOTE={};noteBusy='';noteFor=null;for(const id in PG){PG[id].then(u=>URL.revokeObjectURL(u)).catch(()=>{});delete PG[id]}if(wipe)try{caches.delete(NC).catch(()=>{})}catch(e){}}
+const noteBox=(p,i)=>`<div class="nimg" data-pg="${esc(p.id)}" data-n="${i+1}" style="aspect-ratio:${+p.w||1}/${+p.h||1}">Nalagam note…</div>`;
+function noteFill(root){for(const el of root.querySelectorAll('.nimg[data-pg]:not([data-ok])')){el.dataset.ok='1';
+  pgUrl(el.dataset.pg).then(u=>{const im=new Image();im.alt='Note, stran '+el.dataset.n;im.src=u;el.replaceChildren(im)},()=>{el.innerHTML='<div>Stran se ni naložila. <button data-act="noteRetry">Poskusi znova</button></div>'})}}
+function noteEdit(id){const n=NOTE[id],pp=n?n.pages:[],dis=noteBusy?' disabled':'';
+ return `<div style="margin:14px 0"><div class="bar"><button class="${n?'':'main'}" data-act="noteAdd" data-id="${esc(id)}"${dis}>${n?'+ Dodaj stran':'Naloži note'}</button>${n?`<button data-act="noteDelAll" data-id="${esc(id)}"${dis}>Izbriši note</button>`:''}<span class="note" role="status" style="margin:0">${esc(noteBusy||(n?'':'PDF ali slike. Dokler not ni, se kaže besedilo.'))}</span></div>
+  ${pp.map((p,i)=>`<div class="nst">${pp.length>1?`<div class="bar"><span class="grow">Stran ${i+1} / ${pp.length}</span>${i?`<button data-act="noteUp" data-id="${esc(id)}" data-p="${esc(p.id)}" aria-label="Stran ${i+1} prestavi gor"${dis}>↑</button>`:''}<button data-act="noteDel" data-id="${esc(id)}" data-p="${esc(p.id)}" aria-label="Izbriši stran ${i+1}"${dis}>×</button></div>`:''}${noteBox(p,i)}</div>`).join('')}</div>`}
+function noteSay(t){noteBusy=t;if(!typing())drawSongs()}
+async function toJpg(src,w,h){
+ for(let side=2200,qq=.85;side>=1000;side-=300,qq-=.05){const k=Math.min(1,side/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);
+  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(src,0,0,c.width,c.height);
+  const b=await new Promise(res=>c.toBlob(res,'image/jpeg',qq)),o={b,w:c.width,h:c.height};c.width=c.height=0;
+  if(b&&b.size<=NOTE_B)return o}
+ throw new Error('slika je prevelika')}
+let pdfLib=null;
+async function filePages(f,max,out){
+ if(f.type==='application/pdf'||/\.pdf$/i.test(f.name)){
+  if(!pdfLib){pdfLib=await import('./pdfjs/pdf.min.mjs');pdfLib.GlobalWorkerOptions.workerSrc=new URL('pdfjs/pdf.worker.min.mjs',document.baseURI).href}
+  const task=pdfLib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false});
+  try{const pdf=await task.promise;if(pdf.numPages>max)throw new Error('največ '+NOTE_MAX+' strani na pesem');
+   for(let i=1;i<=pdf.numPages;i++){const pg=await pdf.getPage(i),v=pg.getViewport({scale:1}),vp=pg.getViewport({scale:2200/Math.max(v.width,v.height)}),c=document.createElement('canvas');
+    c.width=Math.round(vp.width);c.height=Math.round(vp.height);await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;out.push(await toJpg(c,c.width,c.height));c.width=c.height=0}}
+  finally{task.destroy()}
+  return}
+ if(max<1)throw new Error('največ '+NOTE_MAX+' strani na pesem');
+ const u=URL.createObjectURL(f);try{const im=new Image();im.src=u;try{await im.decode()}catch(e){throw new Error('te datoteke ne znam odpreti ('+f.name+'). Uporabi PDF, JPG ali PNG')}out.push(await toJpg(im,im.naturalWidth,im.naturalHeight))}finally{URL.revokeObjectURL(u)}}
+const noteRef=id=>db.doc('note/'+ME.uid+'_'+id);
+const noteSave=(id,pages)=>track(pages.length?noteRef(id).set({uid:ME.uid,song:id,pages,at:Date.now()}):noteRef(id).delete());
+const pgDel=ids=>{for(const i of ids){db.doc('noteStrani/'+ME.uid+'_'+i).delete().catch(()=>{});pgDrop(i)}};
+async function noteUpload(id,files){if(!files.length||!noter||noteBusy)return;const me=ME,done=[];
+ try{noteSay('Pripravljam strani…');const out=[],have=(NOTE[id]?NOTE[id].pages:[]).length;
+  for(const f of files)await filePages(f,NOTE_MAX-have-out.length,out);
+  for(const o of out){noteSay('Shranjujem stran '+(done.length+1)+' / '+out.length+'…');const pid=uid();
+   const bytes=firebase.firestore.Blob.fromUint8Array(new Uint8Array(await o.b.arrayBuffer()));
+   if(ME!==me)return;
+   done.push({id:pid,w:o.w,h:o.h});await track(db.doc('noteStrani/'+me.uid+'_'+pid).set({d:bytes}))}
+  if(ME!==me)return;
+  await noteSave(id,[...(NOTE[id]?NOTE[id].pages:[]),...done]);toast('Note so shranjene')}
+ catch(e){if(ME===me)pgDel(done.map(p=>p.id));toast('Note niso shranjene: '+(e&&e.message||e))}
+ finally{noteSay('')}}
+async function noteSet(id,pages){const old=NOTE[id];if(!old||noteBusy)return;const gone=old.pages.filter(p=>!pages.includes(p)).map(p=>p.id);
+ try{await noteSave(id,pages);pgDel(gone)}catch(e){toast('Ni shranjeno: '+(e&&e.message||e))}}
+// Ob odprtju odra naložimo note vseh pesmi vnaprej, po vrsti od trenutne naprej.
+let preN=0,preL='';
+async function notePre(){const n=++preN;if(!noter)return;for(const id of [...stL.slice(stI),...stL.slice(0,stI)])for(const p of (NOTE[id]||{pages:[]}).pages){if(n!==preN||$('#stage').hidden)return;try{await pgUrl(p.id)}catch(e){}}}
+$('#notein').addEventListener('change',e=>{const f=[...e.target.files];e.target.value='';if(noteFor)noteUpload(noteFor,f)});
+
 let lead=false,follow=true,live=null;
 function pushLive(on=true){if(!db)return;db.doc('live/stage').set({on,list:stL,i:stI,p:stP,at:Date.now()}).catch(e=>{lead=false;liveUi();toast('Vodenje ni mogoče: samo urejevalec lahko vodi oder')})}
 function stClose(){$('#stage').hidden=true;if(lead){lead=false;pushLive(false)}else if(live&&live.on)follow=false;liveUi()}
@@ -631,9 +702,9 @@ function liveUi(){const on=liveOn()&&!lead;const st=!$('#stage').hidden;
  $('#stlive').hidden=!(lead||(on&&follow&&st));$('#stlive').textContent=lead?'V ŽIVO: vsi vidijo tvoj zaslon':'V ŽIVO: sledim vodji';
  const b=$('#livebtn');b.hidden=!(on&&(!follow||!st));if(on){const s=S.songs[live.list[live.i]];b.textContent='🔴 V živo: '+(s?s.title:'oder')+' · pridruži se'}}
 function applyLive(force){if(lead||!liveOn()){liveUi();return}
- if(follow||force){stL=live.list.filter(id=>S.songs[id]);if(stL.length){stI=Math.min(Math.max(0,live.i|0),stL.length-1);stP=!!live.p&&stBreak();$('#stage').hidden=false;const o=lead;stageDraw()}}
+ if(follow||force){stL=live.list.filter(id=>S.songs[id]);if(stL.length){stI=Math.min(Math.max(0,live.i|0),stL.length-1);stP=!!live.p&&stBreak();const nov=$('#stage').hidden||preL!==stL.join();preL=stL.join();$('#stage').hidden=false;stageDraw();if(nov)notePre()}}
  liveUi()}
-function stageOpen(list,i){stL=list.filter(id=>S.songs[id]);if(!stL.length){toast('Ni pesmi za prikaz');return}stI=i||0;stP=false;$('#stage').hidden=false;stageDraw();liveUi()}
+function stageOpen(list,i){stL=list.filter(id=>S.songs[id]);if(!stL.length){toast('Ni pesmi za prikaz');return}stI=i||0;stP=false;$('#stage').hidden=false;stageDraw();liveUi();notePre()}
 // Premor je zaslon med zadnjo pesmijo runde (stI) in prvo pesmijo naslednje.
 const stBreak=()=>(stI+1)%RUNDA===0&&stI<stL.length-1;
 function stGo(d){if(d>0){if(stP){stP=false;stI++}else if(stBreak())stP=true;else if(stI<stL.length-1)stI++;else return}
@@ -641,10 +712,11 @@ function stGo(d){if(d>0){if(stP){stP=false;stI++}else if(stBreak())stP=true;else
 const noLyr=()=>({out:'Besedilo vidijo samo prijavljeni člani. Zapri oder (✕) in klikni »Prijava«.',load:'Nalagam besedilo…',no:'Tvoj mail ni na seznamu članov, zato besedila ne vidiš. Prosi Roka, da ga doda.'})[konSt]||'(ni besedila)';
 // Ko pesmi ali besedila pridejo z baze šele po odprtju odra, ga osveži na istem mestu.
 function stRefresh(){if($('#stage').hidden){applyLive();return}if(!S.songs[stL[stI]])return;const b=$('#stbody'),y=b.scrollTop;stageDraw(true);b.scrollTop=y}
-function stageDraw(quiet){const s=S.songs[stL[stI]];const nx=S.songs[stL[stI+1]];const b=$('#stbody');b.style.setProperty('--fs',stFs+'px');
+function stageDraw(quiet){const s=S.songs[stL[stI]];const nx=S.songs[stL[stI+1]];const b=$('#stbody');b.style.setProperty('--fs',stFs+'px');b.style.setProperty('--nz',noteZ+'%');
+ const nt=!stP&&noter&&NOTE[stL[stI]];b.classList.toggle('noted',!!nt);
  if(stP){const k=(stI+1)/RUNDA;b.innerHTML=`<div class="premor"><div class="meta">Konec runde ${k}</div><h1>Premor</h1><div class="nxt">Runda ${k+1} se začne s pesmijo: ${esc(nx.title)}${nx.key?' ('+esc(nx.key)+')':''}</div></div>`}
- else b.innerHTML=`<h1>${esc(s.title)}</h1><div class="meta">${esc([s.key,s.artist].filter(Boolean).join(' · '))}</div><pre>${esc(s.lyrics||noLyr())}</pre>${nx?`<div class="nxt">${(stI+1)%RUNDA?'Naslednja: '+esc(nx.title)+(nx.key?' ('+esc(nx.key)+')':''):'Sledi premor'}</div>`:''}`;
- b.scrollTop=0;{const k=Math.floor(stI/RUNDA);$('#stpos').textContent=stP?'Premor':stL.length>1?'Runda '+(k+1)+' · '+(stI%RUNDA+1)+' / '+Math.min(RUNDA,stL.length-k*RUNDA):'1 / 1'}if(lead&&!quiet)pushLive()}
+ else b.innerHTML=`<h1>${esc(s.title)}</h1><div class="meta">${esc([s.key,s.artist].filter(Boolean).join(' · '))}</div>${nt?`<div class="sheets">${nt.pages.map(noteBox).join('')}</div>`:`<pre>${esc(s.lyrics||noLyr())}</pre>`}${nx?`<div class="nxt">${(stI+1)%RUNDA?'Naslednja: '+esc(nx.title)+(nx.key?' ('+esc(nx.key)+')':''):'Sledi premor'}</div>`:''}`;
+ if(nt)noteFill(b);b.scrollTop=0;{const k=Math.floor(stI/RUNDA);$('#stpos').textContent=stP?'Premor':stL.length>1?'Runda '+(k+1)+' · '+(stI%RUNDA+1)+' / '+Math.min(RUNDA,stL.length-k*RUNDA):'1 / 1'}if(lead&&!quiet)pushLive()}
 addEventListener('keydown',e=>{if($('#stage').hidden)return;if(['ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();stGo(1)}else if(['ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();stGo(-1)}else if(e.key==='Escape')stClose()});
 async function doImport(){
  let d;try{d=JSON.parse($('#imptxt').value)}catch(e){toast('Podatki niso v pravi obliki');return}
@@ -710,8 +782,13 @@ document.addEventListener('click',async e=>{
  if(a==='stClose')stClose();
  if(a==='stLead'){if(lead){lead=false;pushLive(false)}else{lead=true;follow=false;pushLive()}liveUi()}
  if(a==='liveJoin'){follow=true;applyLive(true)}
- if(a==='stBig'){stFs=Math.min(64,stFs+4);stageDraw()}
- if(a==='stSmall'){stFs=Math.max(16,stFs-4);stageDraw()}
+ if(a==='stBig'||a==='stSmall'){const d=a==='stBig'?1:-1;if($('#stbody').classList.contains('noted'))noteZ=Math.min(200,Math.max(50,noteZ+d*10));else stFs=Math.min(64,Math.max(16,stFs+d*4));stRefresh()}
+ if(a==='noteAdd'&&!noteBusy){noteFor=b.dataset.id;$('#notein').click()}
+ if(a==='noteRetry'){const el=b.closest('.nimg');delete el.dataset.ok;el.textContent='Nalagam note…';noteFill(el.parentElement)}
+ if(a==='noteUp'||a==='noteDel'){const id=b.dataset.id,pp=[...((NOTE[id]||{}).pages||[])],i=pp.findIndex(p=>p.id===b.dataset.p);
+  if(a==='noteUp'&&i>0){[pp[i-1],pp[i]]=[pp[i],pp[i-1]];noteSet(id,pp)}
+  if(a==='noteDel'&&i>=0&&confirm('Izbrišem stran '+(i+1)+'?'))noteSet(id,pp.filter((p,j)=>j!==i))}
+ if(a==='noteDelAll'&&confirm('Izbrišem note za to pesem?'))noteSet(b.dataset.id,[]);
  if(a==='doImport')doImport();
  const EK=(b.closest('section')&&b.closest('section').id==='v-vaje')?'vaje':'gigs',EO=K[EK];
  if(a==='addGig'||a==='dayAdd'){const id=uid(),date=b.dataset.date||ymd(new Date());put(EO.c,id,{date,time:'',place:'',name:''});
@@ -744,7 +821,7 @@ function loaded(k){got[k]=true;if(Object.values(got).every(Boolean)){clearTimeou
  if(!C||!C.apiKey||!self.firebase){clearTimeout(timer);status.textContent='Baza še ni nastavljena (firebase-config.js).';return}
  firebase.initializeApp(C);const auth=firebase.auth();const fdb=firebase.firestore();
  db={collection:c=>fdb.collection(c),doc:k=>fdb.doc(k)};
- const OWNER=String(C.owner||'').toLowerCase();let isOwner=false,unLyr=null,unOd=null;
+ const OWNER=String(C.owner||'').toLowerCase();let isOwner=false,unLyr=null,unOd=null,unNote=[],wasIn=false;
  const setRole=()=>{document.body.classList.toggle('ro',!isOwner);$('#ownp').hidden=!isOwner;
   const u=auth.currentUser;$('#auth').textContent=u?(innerWidth<=800?'Odjava':'Odjava ('+(u.email||'')+')'):'Prijava';$('#auth').title=u?(u.email||''):'';render()};
  $('#auth').onclick=()=>auth.currentUser?auth.signOut():auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>toast('Prijava ni uspela: '+(e&&e.message||e)));
@@ -752,8 +829,14 @@ function loaded(k){got[k]=true;if(Object.values(got).every(Boolean)){clearTimeou
   ME=u&&u.email?{uid:u.uid,email:u.email.toLowerCase()}:null;if(unOd){unOd();unOd=null}OD={};odOk=false;
   // Brez dovoljenja (ni član ali pravila še niso objavljena) se potrditve preprosto ne pokažejo.
   const subOd=()=>{if(!unOd)unOd=fdb.collection('odgovori').onSnapshot(sn=>{OD={};sn.docs.forEach(d=>OD[d.id]=d.data());const first=!odOk;odOk=true;render();if(first)pushReg()},()=>{odOk=false;unOd=null;render()})};
+  unNote.forEach(f=>f());unNote=[];noteReset(!u&&wasIn);wasIn=!!u;
+  // Seznam members/note bere samo, kdor je na njem (in lastnik); drugim ostanejo besedila.
+  const subNote=()=>{if(unNote.length)return;const me=ME;let on=null;
+   unNote.push(()=>on&&on(),fdb.doc('members/note').onSnapshot(d=>{const l=((d.exists&&d.data().emails)||[]).map(low);if(isOwner&&document.activeElement!==$('#noters'))$('#noters').value=l.join(', ');
+    const is=l.includes(me.email);if(is&&!on)on=fdb.collection('note').where('uid','==',me.uid).onSnapshot(sn=>{NOTE={};sn.docs.forEach(d=>{const n=d.data();if(n.pages&&n.pages.length)NOTE[n.song]=n});noter=true;render();stRefresh();if(!$('#stage').hidden)notePre()},()=>{on=null;noter=false;render();stRefresh()});
+    if(!is&&on){on();on=null;noter=false;NOTE={};render();stRefresh()}},()=>{if(on)on();on=null;unNote=[];noter=false;render();stRefresh()}))};
   if(unLyr){unLyr();unLyr=null}for(const k in LYR)delete LYR[k];mergeLyr();S.contacts={};edKon=null;konSt=u?'load':'out';
-  const subLyr=()=>{unLyr=fdb.collection('lyrics').onSnapshot(sn=>{for(const k in LYR)delete LYR[k];S.contacts={};sn.docs.forEach(d=>{if(d.id.startsWith(KP))S.contacts[d.id.slice(KP.length)]=d.data();else LYR[d.id]=d.data().text||''});konSt='ok';subOd();mergeLyr();render();stRefresh()},()=>{konSt='no';render();stRefresh();
+  const subLyr=()=>{unLyr=fdb.collection('lyrics').onSnapshot(sn=>{for(const k in LYR)delete LYR[k];S.contacts={};sn.docs.forEach(d=>{if(d.id.startsWith(KP))S.contacts[d.id.slice(KP.length)]=d.data();else LYR[d.id]=d.data().text||''});konSt='ok';subOd();subNote();mergeLyr();render();stRefresh()},()=>{konSt='no';render();stRefresh();
    // morda ga skrbnik ravno dodaja na seznam: poskusi znova brez osveževanja strani
    const t=setTimeout(subLyr,20000);unLyr=()=>clearTimeout(t)})};
   if(u)subLyr();
@@ -763,7 +846,8 @@ function loaded(k){got[k]=true;if(Object.values(got).every(Boolean)){clearTimeou
  for(const c of COLL)db.collection(c).onSnapshot(sn=>{const o={};sn.docs.forEach(d=>o[d.id]=d.data());S[c]=o;if(c==='songs')mergeLyr();loaded(c);if(c==='songs')stRefresh()},e=>{status.textContent='Napaka pri branju: '+(e&&e.message||e)});
  db.doc('live/stage').onSnapshot(sn=>{const was=liveOn();live=sn.exists?sn.data():null;if(!liveOn()&&was&&!lead){liveUi();return}applyLive()},()=>{});
  document.addEventListener('click',async e=>{const t=e.target.closest('[data-act]');if(!t||!isOwner)return;
-  if(t.dataset.act==='saveMembers'){const emails=$('#members').value.split(/[\s,;]+/).map(x=>x.trim().toLowerCase()).filter(x=>x.includes('@'));try{await fdb.doc('members/list').set({emails});toast('Shranjeno: '+emails.length+' članov')}catch(er){toast('Ni shranjeno: '+er.message)}}
+  if(t.dataset.act==='saveMembers'){const ml=s=>$(s).value.split(/[\s,;]+/).map(low).filter(x=>x.includes('@')),emails=ml('#members'),nt=ml('#noters'),tuj=nt.filter(x=>!emails.includes(x));if(tuj.length){toast('Med člani manjka: '+tuj.join(', '));return}
+   try{await fdb.doc('members/list').set({emails});await fdb.doc('members/note').set({emails:nt});toast('Shranjeno: '+emails.length+' članov'+(nt.length?', '+nt.length+' z notami':''))}catch(er){toast('Ni shranjeno: '+er.message)}}
   if(t.dataset.act==='backup'){const d={};for(const c of COLL)d[c]=JSON.parse(JSON.stringify(S[c]));d.contacts=S.contacts;await dls.save({filename:'brin-kvintet-kopija.json',data:JSON.stringify(d,null,1)})}});
  $('#restore').addEventListener('change',async e=>{const f=e.target.files[0];if(!f||!isOwner)return;try{const d=JSON.parse(await f.text());let n=0;
   for(const c of [...COLL,'contacts'])for(const [id,v] of Object.entries(d[c]||{})){put(c,id,v);n++}
