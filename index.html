@@ -385,6 +385,7 @@ td input[type=date],td input[type=time]{min-width:9.5em}
 </header>
 <main class="wrap">
  <div class="inst" id="inst" hidden><img src="ikone/ikona-192.png" alt=""><div><b>Imej Brin Kvintet kot aplikacijo</b><small>Odpre se z ikone, brez iskanja povezave.</small></div><button class="main" data-inst="go">Dodaj</button><button class="x" data-inst="hide" aria-label="Skrij">×</button></div>
+ <div id="netbar" class="cakaj obv" role="status" hidden></div>
  <p class="note" id="status">Nalagam podatke…</p>
  <div id="cakaj" class="cakaj" role="status" hidden></div>
  <div id="obv" class="cakaj obv" hidden></div>
@@ -456,6 +457,7 @@ td input[type=date],td input[type=time]{min-width:9.5em}
    <div id="kontakti"></div>
   </div>
  </section>
+ <p class="note" id="offst" style="text-align:center" hidden></p>
  <p class="instfoot" id="instfoot" hidden><button data-inst="go">Dodaj na domači zaslon</button></p>
 </main>
 <dialog id="instdlg" aria-labelledby="insth"><h2 id="insth">Dodaj na domači zaslon</h2><div id="instb"></div><div class="bar"><button class="main" data-inst="close" style="flex:1">Razumem</button><button data-inst="done" id="instdone" style="flex:1">Sem že dodal</button></div></dialog>
@@ -477,14 +479,16 @@ const norm=s=>String(s||'').toLowerCase().replace(/[\s\u2013\u2014-]+/g,'');
 const COLL=['songs','setlists','gigs','vaje'];
 const S={songs:{},setlists:{},gigs:{},vaje:{},contacts:{}};
 let db=null,dirty=false,undo=null,tt=null,dls=null;
-const q={};
 // Kontakti so v zbirki lyrics (id kontakt-…), ker jo pravila baze pustijo brati samo članom.
 const KP='kontakt-',path=(c,id)=>c==='contacts'?'lyrics/'+KP+id:c+'/'+id;
 const LS='brin-oprema-v1';
 function local(){try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}}
 let SV={n:0,err:0,t:null};
+// Brez interneta: Firestore spremembo takoj zapiše v telefon in jo pošlje, ko je signal; potrditev s strežnika pride šele takrat.
+const net=()=>navigator.onLine!==false;
+const ack=p=>{p.catch(()=>{});return Promise.race([p,new Promise(r=>setTimeout(r,net()?8000:0))])};
 function svShow(){const e=$('#savest');if(!e)return;e.hidden=false;e.className='savest '+(SV.err?'bad':SV.n?'busy':SV.dirty?'dirty':'ok');
- e.textContent=SV.err?'⚠ Ni shranjeno – preveri povezavo':SV.n?'Shranjujem…':SV.dirty?'● Neshranjene spremembe':'✓ Shranjeno '+new Date().toLocaleTimeString('sl-SI',{hour:'2-digit',minute:'2-digit'});
+ e.textContent=SV.err?'⚠ Ni shranjeno – preveri povezavo':SV.n?(net()?'Shranjujem…':'✓ V telefonu, pošlje se ob signalu'):SV.dirty?'● Neshranjene spremembe':'✓ Shranjeno '+new Date().toLocaleTimeString('sl-SI',{hour:'2-digit',minute:'2-digit'});
  const se=$('#songsave');if(se){se.className=e.className;se.textContent=e.textContent}
  clearTimeout(SV.t);if(!SV.n&&!SV.err&&!SV.dirty)SV.t=setTimeout(()=>{e.hidden=true},4000)}
 function track(pr){SV.n++;SV.err=0;svShow();return pr.then(()=>{SV.n--;svShow()},er=>{SV.n--;SV.err=1;svShow();throw er})}
@@ -493,16 +497,16 @@ function put(c,id,obj){
  if(!db){local();return}
  const k=path(c,id);
  if(c==='songs'){const {lyrics,...rest}=obj;const t=lyrics||'';
-  q[k]=(q[k]||Promise.resolve()).then(()=>track(db.doc(k).set(rest))).catch(e=>toast('Ni shranjeno: '+(e&&e.message||e)));
-  if(t!==(LYR[id]||'')){LYR[id]=t;const lk='lyrics/'+id;q[lk]=(q[lk]||Promise.resolve()).then(()=>track(db.doc(lk).set({text:t}))).catch(e=>toast('Besedilo ni shranjeno: '+(e&&e.message||e)))}
+  track(db.doc(k).set(rest)).catch(e=>toast('Ni shranjeno: '+(e&&e.message||e)));
+  if(t!==(LYR[id]||'')){LYR[id]=t;const lk='lyrics/'+id;track(db.doc(lk).set({text:t})).catch(e=>toast('Besedilo ni shranjeno: '+(e&&e.message||e)))}
   return}
- q[k]=(q[k]||Promise.resolve()).then(()=>track(db.doc(k).set(obj))).catch(e=>toast('Ni shranjeno: '+(e&&e.message||e)));
+ track(db.doc(k).set(obj)).catch(e=>toast('Ni shranjeno: '+(e&&e.message||e)));
 }
 const LYR={};function mergeLyr(){for(const [id,s] of Object.entries(S.songs))s.lyrics=LYR[id]||''}
 function remove(c,id,label){
  const old=S[c][id];if(!old)return;
  delete S[c][id];draw();
- if(db){const k=path(c,id);q[k]=(q[k]||Promise.resolve()).then(()=>db.doc(k).delete()).catch(e=>toast('Ni izbrisano: '+(e&&e.message||e)))}else local();
+ if(db){track(db.doc(path(c,id)).delete()).catch(e=>toast('Ni izbrisano: '+(e&&e.message||e)))}else local();
  toast('Izbrisano: '+(label||'vrstica'),()=>{put(c,id,old);draw()});
 }
 function toast(m,fn){
@@ -555,16 +559,16 @@ function drawObv(){const e=$('#obv');let t='';
   else if(Notification.permission==='denied')t='<span>Obvestila so izklopljena. Vklopiš jih v nastavitvah telefona ali brskalnika.</span>';
   else if(pushBad)t=`<span>Obvestila na tej napravi ne delajo: ${esc(pushBad)}</span><button data-act="pushOn">Poskusi znova</button>`}
  e.hidden=!t;e.innerHTML=t}
-async function pushReg(){if(!pushOn()||!canPush()||Notification.permission!=='granted'||!ME)return;const me=ME;
+async function pushReg(){if(!net()||!pushOn()||!canPush()||Notification.permission!=='granted'||!ME)return;const me=ME;
  try{await navigator.serviceWorker.register('sw.js');const reg=await navigator.serviceWorker.ready;
   const token=await firebase.messaging().getToken({vapidKey:PC.vapidKey,serviceWorkerRegistration:reg});
   if(!token)throw new Error('ni žetona');
   const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token)))].slice(0,10).map(x=>x.toString(16).padStart(2,'0')).join('');
   await db.doc('obvestila/'+me.uid+'_'+h).set({email:me.email,token,at:Date.now()});pushBad=''}
- catch(e){pushBad=String(e&&e.message||e)}
+ catch(e){pushBad=net()?String(e&&e.message||e):''}
  drawObv()}
-async function notify(id,btn){const k=S.gigs[id]?'gigs':'vaje',g=S[k][id];if(!g)return;btn.disabled=true;
- try{const sn=await db.collection('obvestila').get(),dev=sn.docs.map(d=>({id:d.id,...d.data()}));
+async function notify(id,btn){if(!net()){toast('Obvestilo ni poslano: za obvestila rabiš internet');return}const k=S.gigs[id]?'gigs':'vaje',g=S[k][id];if(!g)return;btn.disabled=true;
+ try{const sn=await db.collection('obvestila').get({source:'server'}),dev=sn.docs.map(d=>({id:d.id,...d.data()}));
   if(!dev.length){toast('Nihče še nima vklopljenih obvestil');return}
   const old=g.sent&&g.sentT!==evT(g),title=g.off?'Odpovedano: '+(k==='vaje'?'vaja ':'špil ')+fmtD(g.date)+(g.time?' ob '+g.time:''):(old?'Sprememba: ':g.sent?'Opomnik: ':'')+(k==='vaje'?'vaja ':'špil ')+fmtD(g.date)+(g.time?' ob '+g.time:'');
   const res=await fetch(PC.pushUrl,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({idToken:await firebase.auth().currentUser.getIdToken(),tokens:dev.map(d=>d.token),title:title[0].toUpperCase()+title.slice(1),body:[g.place,g.name].filter(Boolean).join(' · ')+(g.off?'':'. Potrdi, ali prideš.'),hash:K[k].fn,tag:id})});
@@ -576,7 +580,7 @@ async function notify(id,btn){const k=S.gigs[id]?'gigs':'vaje',g=S[k][id];if(!g)
   const miss=Object.values(S.contacts).filter(c=>c.email&&!who.has(low(c.email))).map(c=>String(c.name||c.email).trim().split(/\s+/)[0]);
   toast('Poslano.'+(miss.length?' Brez obvestil: '+miss.join(', '):''))}
  catch(e){toast('Obvestilo ni poslano: '+(e&&e.message||e))}finally{btn.disabled=false}}
-async function answer(id,ans){const g=S.gigs[id]||S.vaje[id];if(!g||!ME||!db)return;
+async function answer(id,ans){const g=S.gigs[id]||S.vaje[id];if(!g||!ME||!db)return;if(!net()){toast('Za potrditev rabiš internet');return}
  try{await db.doc('odgovori/'+id+'_'+ME.uid).set({ev:id,email:ME.email,ans,t:evT(g),at:Date.now()});toast(ans==='da'?'Potrjeno: prideš':'Zapisano: ne moreš')}
  catch(e){toast('Odgovor ni shranjen: '+(e&&e.message||e))}}
 function drawEv(k){const o=K[k],x=o.x,mv=MV[k];
@@ -651,10 +655,15 @@ let noter=false,NOTE={},noteBusy='',noteFor=null,noteZ=100;
 const PG={},NOTE_MAX=12,NOTE_B=900000,NC='brin-note';
 const pgKey=id=>new URL('./_note/'+ME.uid+'_'+id,location.href).href;
 const pgCache=async()=>{try{return await caches.open(NC)}catch(e){return null}};
+// Stran prenesemo mimo Firestorovega predpomnilnika (REST), da ni v telefonu shranjena dvakrat.
+async function pgGet(id){const k='noteStrani/'+ME.uid+'_'+id;
+ try{const r=await fetch('https://firestore.googleapis.com/v1/projects/'+PC.projectId+'/databases/(default)/documents/'+k,{headers:{Authorization:'Bearer '+await firebase.auth().currentUser.getIdToken()},cache:'no-store',signal:AbortSignal.timeout(30000)});
+  if(r.ok)return new Blob([Uint8Array.from(atob((await r.json()).fields.d.bytesValue),x=>x.charCodeAt(0))],{type:'image/jpeg'})}catch(e){}
+ const d=await db.doc(k).get({source:'cache'});if(!d.exists)throw new Error('strani ni');return new Blob([d.data().d.toUint8Array()],{type:'image/jpeg'})}
 // Stran se nikoli ne spremeni (nova slika dobi nov id), zato jo naprava hrani in je na odru takoj na voljo.
 function pgUrl(id){return PG[id]||(PG[id]=(async()=>{const me=ME,k=pgKey(id),c=await pgCache();let b=null;
   const hit=c&&await c.match(k).catch(()=>null);if(hit)b=await hit.blob();
-  else{const d=await db.doc('noteStrani/'+me.uid+'_'+id).get();if(!d.exists)throw new Error('strani ni');b=new Blob([d.data().d.toUint8Array()],{type:'image/jpeg'});if(c&&ME===me)await c.put(k,new Response(b)).catch(()=>{})}
+  else{b=await pgGet(id);if(c&&ME===me)await c.put(k,new Response(b)).catch(()=>{})}
   if(ME!==me)throw new Error('odjava');return URL.createObjectURL(b)})().catch(e=>{delete PG[id];throw e}))}
 function pgDrop(id){const p=PG[id];delete PG[id];if(p)p.then(u=>URL.revokeObjectURL(u)).catch(()=>{});if(ME){const k=pgKey(id);pgCache().then(c=>c&&c.delete(k)).catch(()=>{})}}
 function noteReset(wipe){noter=false;NOTE={};noteBusy='';noteFor=null;for(const id in PG){PG[id].then(u=>URL.revokeObjectURL(u)).catch(()=>{});delete PG[id]}if(wipe)try{caches.delete(NC).catch(()=>{})}catch(e){}}
@@ -686,19 +695,31 @@ async function filePages(f,max,out){
 const noteRef=id=>db.doc('note/'+ME.uid+'_'+id);
 const noteSave=(id,pages)=>track(pages.length?noteRef(id).set({uid:ME.uid,song:id,pages,at:Date.now()}):noteRef(id).delete());
 const pgDel=ids=>{for(const i of ids){db.doc('noteStrani/'+ME.uid+'_'+i).delete().catch(()=>{});pgDrop(i)}};
+// Note naložimo v telefon vnaprej (vse pesmi), da so na odru tudi brez signala.
+let allN=0;
+async function noteAll(prune){const n=++allN,me=ME;if(!noter||!me)return;const c=await pgCache();if(!c)return;
+ const ids=Object.values(NOTE).flatMap(x=>x.pages.map(p=>p.id));let k=0;
+ // Kar je bilo na drugi napravi izbrisano, izgine tudi tu (samo po podatkih s strežnika).
+ if(prune&&!noteBusy){const ok=new Set(ids.map(pgKey));for(const r of await c.keys())if(!ok.has(r.url))await c.delete(r)}
+ NS=[0,ids.length];
+ for(const id of ids){if(n!==allN||ME!==me)return;try{const key=pgKey(id);
+   if(!await c.match(key)){const b=await pgGet(id);if(ME!==me)return;await c.put(key,new Response(b))}
+   NS=[++k,ids.length];offUi()}catch(e){if(!net())break}}
+ offUi();if(net()&&navigator.serviceWorker&&navigator.serviceWorker.controller)for(const f of ['pdf.min.mjs','pdf.worker.min.mjs'])caches.match(new URL('pdfjs/'+f,document.baseURI).href).then(h=>h||fetch('pdfjs/'+f)).catch(()=>{})}
 async function noteUpload(id,files){if(!files.length||!noter||noteBusy)return;const me=ME,done=[];
  try{noteSay('Pripravljam strani…');const out=[],have=(NOTE[id]?NOTE[id].pages:[]).length;
   for(const f of files)await filePages(f,NOTE_MAX-have-out.length,out);
   for(const o of out){noteSay('Shranjujem stran '+(done.length+1)+' / '+out.length+'…');const pid=uid();
    const bytes=firebase.firestore.Blob.fromUint8Array(new Uint8Array(await o.b.arrayBuffer()));
    if(ME!==me)return;
-   done.push({id:pid,w:o.w,h:o.h});await track(db.doc('noteStrani/'+me.uid+'_'+pid).set({d:bytes}))}
+   done.push({id:pid,w:o.w,h:o.h});const c=await pgCache();if(c)await c.put(pgKey(pid),new Response(o.b)).catch(()=>{});
+   await ack(track(db.doc('noteStrani/'+me.uid+'_'+pid).set({d:bytes})))}
   if(ME!==me)return;
-  await noteSave(id,[...(NOTE[id]?NOTE[id].pages:[]),...done]);toast('Note so shranjene')}
+  await ack(noteSave(id,[...(NOTE[id]?NOTE[id].pages:[]),...done]));toast(net()?'Note so shranjene':'Note so v telefonu, pošljejo se ob signalu')}
  catch(e){if(ME===me)pgDel(done.map(p=>p.id));toast('Note niso shranjene: '+(e&&e.message||e))}
  finally{noteSay('')}}
 async function noteSet(id,pages){const old=NOTE[id];if(!old||noteBusy)return;const gone=old.pages.filter(p=>!pages.includes(p)).map(p=>p.id);
- try{await noteSave(id,pages);pgDel(gone)}catch(e){toast('Ni shranjeno: '+(e&&e.message||e))}}
+ try{await ack(noteSave(id,pages));pgDel(gone)}catch(e){toast('Ni shranjeno: '+(e&&e.message||e))}}
 // Ob odprtju odra naložimo note vseh pesmi vnaprej, po vrsti od trenutne naprej.
 let preN=0,preL='';
 async function notePre(){const n=++preN;if(!noter)return;for(const id of [...stL.slice(stI),...stL.slice(0,stI)])for(const p of (NOTE[id]||{pages:[]}).pages){if(n!==preN||$('#stage').hidden)return;try{await pgUrl(p.id)}catch(e){}}}
@@ -735,7 +756,7 @@ function stageOpen(list,i){stL=list.filter(id=>S.songs[id]);if(!stL.length){toas
 const stBreak=()=>(stI+1)%RUNDA===0&&stI<stL.length-1;
 function stGo(d){if(stX)stX=null;else if(d>0){if(stP){stP=false;stI++}else if(stBreak())stP=true;else if(stI<stL.length-1)stI++;else return}
  else{if(stP)stP=false;else if(stI>0){stI--;stP=stBreak()}else return}stageDraw()}
-const noLyr=()=>({out:'Besedilo vidijo samo prijavljeni člani. Zapri oder (✕) in klikni »Prijava«.',load:'Nalagam besedilo…',no:'Tvoj mail ni na seznamu članov, zato besedila ne vidiš. Prosi Roka, da ga doda.'})[konSt]||'(ni besedila)';
+const noLyr=()=>({out:'Besedilo vidijo samo prijavljeni člani. Zapri oder (✕) in klikni »Prijava«.',load:net()?'Nalagam besedilo…':'Besedilo še ni shranjeno v tem telefonu. Odpri aplikacijo enkrat s signalom.',no:'Tvoj mail ni na seznamu članov, zato besedila ne vidiš. Prosi Roka, da ga doda.'})[konSt]||'(ni besedila)';
 // Ko pesmi ali besedila pridejo z baze šele po odprtju odra, ga osveži na istem mestu.
 function stRefresh(){if($('#stage').hidden){applyLive();return}if(!S.songs[curId()])return;const b=$('#stbody'),y=b.scrollTop;stageDraw(true);b.scrollTop=y}
 function stageDraw(quiet){const s=S.songs[curId()],nx=S.songs[stX?stL[stI]:stL[stI+1]],brk=stP&&!stX;const b=$('#stbody');b.style.setProperty('--fs',stFs+'px');b.style.setProperty('--nz',noteZ+'%');
@@ -759,7 +780,7 @@ async function doImport(){
  if(!db){toast('Uvoz deluje samo s prijavo');return}
  const songs=d.songs||[],sets=d.setlists||[],btn=$('#impbtn');btn.disabled=true;let n=0;
  for(const s of songs){const[bh,title,artist,key,dur,lyrics,notes]=s;const id='bh_'+bh;const obj={title:title||'',artist:artist||'',key:key||'',dur:dur||'',lyrics:lyrics||'',notes:notes||'',bh};try{put('songs',id,obj)}catch(e){toast('Napaka: '+(e.message||e));btn.disabled=false;return}n++;$('#impst').textContent='Pesmi: '+n+' / '+songs.length;await new Promise(r=>setTimeout(r,40))}
- let k=0;for(const[name,ids] of sets){if(!ids||!ids.length)continue;const id='bhs_'+norm(name).replace(/[^a-z0-9]/g,'')+'_'+k;k++;const obj={name,songs:ids.map(x=>'bh_'+x)};S.setlists[id]=obj;try{await db.doc('setlists/'+id).set(obj)}catch(e){toast('Napaka: '+(e.message||e))}await new Promise(r=>setTimeout(r,40))}
+ let k=0;for(const[name,ids] of sets){if(!ids||!ids.length)continue;const id='bhs_'+norm(name).replace(/[^a-z0-9]/g,'')+'_'+k;k++;const obj={name,songs:ids.map(x=>'bh_'+x)};put('setlists',id,obj);await new Promise(r=>setTimeout(r,40))}
  $('#impst').textContent='Uvoženo: '+n+' pesmi, '+k+' setlist.';$('#imptxt').value='';btn.disabled=false;draw()}
 function drawLists(){$('#dl-songs').innerHTML=songsArr().map(s=>`<option value="${esc(songLabel(s))}"></option>`).join('')}
 let konSt='out',edKon=null;
@@ -767,7 +788,7 @@ function drawKon(force){
  const el=$('#kontakti');
  // odprta kartica se med shranjevanjem ne izriše znova, sicer klik na »Končano« izgine
  if(!force&&konSt==='ok'&&S.contacts[edKon]&&el.querySelector(`[data-f][data-id="${edKon}"]`))return;
- if(konSt!=='ok'){el.innerHTML='<div class="empty">'+({out:'Kontakti so vidni samo članom. Klikni »Prijava« zgoraj in se prijavi z Googlom.',load:'Nalagam kontakte…',no:'Tvoj mail še ni na seznamu članov. Prosi Roka, da ga doda.'})[konSt]+'</div>';return}
+ if(konSt!=='ok'){el.innerHTML='<div class="empty">'+({out:'Kontakti so vidni samo članom. Klikni »Prijava« zgoraj in se prijavi z Googlom.',load:net()?'Nalagam kontakte…':'Kontakti še niso shranjeni v tem telefonu. Odpri aplikacijo enkrat s signalom.',no:'Tvoj mail še ni na seznamu članov. Prosi Roka, da ga doda.'})[konSt]+'</div>';return}
  const a=Object.entries(S.contacts).map(([id,v])=>({id,...v})).sort((x,y)=>String(x.name||'').localeCompare(String(y.name||''),'sl'));
  const F=[['name','Ime in priimek','text'],['role','Vloga','text'],['phone','Telefon','tel'],['email','E-pošta','email'],['address','Naslov','text']];
  el.innerHTML=a.length?'<div class="kons">'+a.map(k=>`<div class="kon">`+(edKon===k.id&&!document.body.classList.contains('ro')
@@ -783,7 +804,17 @@ function drawStats(){
  const st=[[next('gigs'),'naslednji špil'],[next('vaje'),'naslednja vaja'],[songsArr().length,'pesmi'],[setsArr().length,'setlist']];
  $('#stats').innerHTML=st.map(([b,s])=>`<div class="stat"><b>${esc(b)}</b><span>${s}</span></div>`).join('');
 }
-function draw(){drawLists();drawSongs();drawSets();drawGigs();drawKon();drawStats()}
+// Pasica brez povezave in vrstica na dnu: ali je ta telefon pripravljen za delo brez interneta.
+let offOk=false,noData=false,NS=[0,0];
+function offUi(){const b=$('#netbar'),o=$('#offst');b.hidden=net();
+ if(!net())b.innerHTML=`<span>${noData?'Ni interneta in v tem telefonu še ni podatkov. Odpri aplikacijo enkrat s signalom.':'Ni interneta. Vidiš podatke, shranjene v telefonu. »Vodi vse«, potrditve in obvestila ne delajo.'}</span>`;
+ const app='serviceWorker' in navigator&&!!navigator.serviceWorker.controller,ok=app&&offOk&&!noData&&songsArr().length>0;o.hidden=!ok;
+ if(ok)o.textContent=konSt!=='ok'?'Brez interneta delajo špili, vaje in pesmi. Za besedila in kontakte se prijavi.':NS[0]<NS[1]?`Shranjujem note v telefon: ${NS[0]} / ${NS[1]}`:'✓ Pripravljeno za delo brez interneta'}
+addEventListener('offline',()=>{offUi();if(SV.n)svShow();if(konSt==='load')render()});
+addEventListener('online',()=>{offUi();if(SV.n)svShow();if(odOk)pushReg();noteAll()});
+if('serviceWorker' in navigator){navigator.serviceWorker.addEventListener('controllerchange',offUi);navigator.serviceWorker.register('sw.js').catch(()=>{})}
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+function draw(){offUi();drawLists();drawSongs();drawSets();drawGigs();drawKon();drawStats()}
 const typing=()=>{const a=document.activeElement;return a&&a.matches&&a.matches('main input:not([type=checkbox]),main textarea')};
 function render(){if(typing()){dirty=true;return}dirty=false;draw()}
 document.addEventListener('focusout',()=>setTimeout(()=>{if(dirty&&!typing()){dirty=false;draw()}},0));
@@ -819,7 +850,7 @@ document.addEventListener('click',async e=>{
  if(a==='stPick')pickOpen();
  if(a==='stPickX')pickClose();
  if(a==='stJump')pickGo(b);
- if(a==='stLead'){if(lead){lead=false;leadMark(false);pushLive(false)}else{lead=true;follow=false;leadMark(true);pushLive()}liveUi()}
+ if(a==='stLead'){if(lead){lead=false;leadMark(false);pushLive(false)}else if(!net())toast('Za »Vodi vse« rabiš internet');else{lead=true;follow=false;leadMark(true);pushLive()}liveUi()}
  if(a==='liveJoin'){follow=true;applyLive(true)}
  if(a==='stBig'||a==='stSmall'){const d=a==='stBig'?1:-1;if($('#stbody').classList.contains('noted'))noteZ=Math.min(200,Math.max(50,noteZ+d*10));else stFs=Math.min(64,Math.max(16,stFs+d*4));stRefresh()}
  if(a==='noteAdd'&&!noteBusy){noteFor=b.dataset.id;$('#notein').click()}
@@ -862,11 +893,17 @@ function loaded(k){got[k]=true;if(Object.values(got).every(Boolean)){clearTimeou
  const C=self.FIREBASE_CONFIG;
  if(!C||!C.apiKey||!self.firebase){clearTimeout(timer);status.textContent='Baza še ni nastavljena (firebase-config.js).';return}
  firebase.initializeApp(C);const auth=firebase.auth();const fdb=firebase.firestore();
+ // Podatki ostanejo v telefonu (IndexedDB). Če brskalnik tega ne dovoli, stran dela kot prej, samo z internetom.
+ fdb.enablePersistence({synchronizeTabs:true}).then(()=>{offOk=true;offUi()},()=>{});
  db={collection:c=>fdb.collection(c),doc:k=>fdb.doc(k)};
- const OWNER=String(C.owner||'').toLowerCase();let isOwner=false,unLyr=null,unOd=null,unNote=[],wasIn=false;
+ const OWNER=String(C.owner||'').toLowerCase();const clan={get:()=>{try{return localStorage.getItem('brin-clan')}catch(e){return null}},set:v=>{try{v?localStorage.setItem('brin-clan',v):localStorage.removeItem('brin-clan')}catch(e){}}};
+ let memOk=false,isOwner=false,unLyr=null,unOd=null,unNote=[],wasIn=false;
  const setRole=()=>{document.body.classList.toggle('ro',!isOwner);$('#ownp').hidden=!isOwner;
   const u=auth.currentUser;$('#auth').textContent=u?(innerWidth<=800?'Odjava':'Odjava ('+(u.email||'')+')'):'Prijava';$('#auth').title=u?(u.email||''):'';render()};
- $('#auth').onclick=()=>auth.currentUser?auth.signOut():auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>toast('Prijava ni uspela: '+(e&&e.message||e)));
+ // Odjava pobriše besedila, kontakte in note iz telefona.
+ const out=async()=>{if(!confirm((SV.n?'Zadnje spremembe še niso poslane in bodo izgubljene. ':'')+(net()?'Se odjavim? Besedila in kontakti se izbrišejo iz tega telefona.':'Brez interneta se ne boš mogel prijaviti nazaj in besedil ne bo več v telefonu. Se vseeno odjavim?')))return;
+  clan.set('');await auth.signOut();try{await caches.delete(NC)}catch(e){}try{await fdb.terminate();await fdb.clearPersistence()}catch(e){}location.reload()};
+ $('#auth').onclick=()=>auth.currentUser?out():!net()?toast('Za prijavo rabiš internet'):auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>toast('Prijava ni uspela: '+(e&&e.message||e)));
  auth.onAuthStateChanged(u=>{isOwner=!!(u&&u.email&&u.email.toLowerCase()===OWNER);
   ME=u&&u.email?{uid:u.uid,email:u.email.toLowerCase()}:null;if(unOd){unOd();unOd=null}OD={};odOk=false;
   // Brez dovoljenja (ni član ali pravila še niso objavljena) se potrditve preprosto ne pokažejo.
@@ -875,21 +912,27 @@ function loaded(k){got[k]=true;if(Object.values(got).every(Boolean)){clearTimeou
   // Seznam members/note bere samo, kdor je na njem (in lastnik); drugim ostanejo besedila.
   const subNote=()=>{if(unNote.length)return;const me=ME;let on=null;
    unNote.push(()=>on&&on(),fdb.doc('members/note').onSnapshot(d=>{const l=((d.exists&&d.data().emails)||[]).map(low);if(isOwner&&document.activeElement!==$('#noters'))$('#noters').value=l.join(', ');
-    const is=l.includes(me.email);if(is&&!on)on=fdb.collection('note').where('uid','==',me.uid).onSnapshot(sn=>{NOTE={};sn.docs.forEach(d=>{const n=d.data();if(n.pages&&n.pages.length)NOTE[n.song]=n});noter=true;render();stRefresh();if(!$('#stage').hidden)notePre()},()=>{on=null;noter=false;render();stRefresh()});
+    const is=l.includes(me.email);if(is&&!on)on=fdb.collection('note').where('uid','==',me.uid).onSnapshot(sn=>{NOTE={};sn.docs.forEach(d=>{const n=d.data();if(n.pages&&n.pages.length)NOTE[n.song]=n});noter=true;noteAll(!sn.metadata.fromCache&&!sn.metadata.hasPendingWrites);render();stRefresh();if(!$('#stage').hidden)notePre()},()=>{on=null;noter=false;render();stRefresh()});
     if(!is&&on){on();on=null;noter=false;NOTE={};render();stRefresh()}},()=>{if(on)on();on=null;unNote=[];noter=false;render();stRefresh()}))};
   if(unLyr){unLyr();unLyr=null}for(const k in LYR)delete LYR[k];mergeLyr();S.contacts={};edKon=null;konSt=u?'load':'out';
-  const subLyr=()=>{unLyr=fdb.collection('lyrics').onSnapshot(sn=>{for(const k in LYR)delete LYR[k];S.contacts={};sn.docs.forEach(d=>{if(d.id.startsWith(KP))S.contacts[d.id.slice(KP.length)]=d.data();else LYR[d.id]=d.data().text||''});konSt='ok';subOd();subNote();mergeLyr();render();stRefresh()},()=>{konSt='no';render();stRefresh();
+  const subLyr=()=>{unLyr=fdb.collection('lyrics').onSnapshot({includeMetadataChanges:true},sn=>{
+   // Shranjena besedila pokažemo samo računu, ki mu je dostop že potrdil strežnik.
+   if(sn.metadata.fromCache){if(sn.empty||clan.get()!==u.uid)return}else clan.set(u.uid);
+   if(konSt==='ok'&&!sn.docChanges().length)return;
+   for(const k in LYR)delete LYR[k];S.contacts={};sn.docs.forEach(d=>{if(d.id.startsWith(KP))S.contacts[d.id.slice(KP.length)]=d.data();else LYR[d.id]=d.data().text||''});konSt='ok';subOd();subNote();mergeLyr();render();stRefresh()},()=>{clan.set('');for(const k in LYR)delete LYR[k];mergeLyr();S.contacts={};konSt='no';render();stRefresh();
    // morda ga skrbnik ravno dodaja na seznam: poskusi znova brez osveževanja strani
    const t=setTimeout(subLyr,20000);unLyr=()=>clearTimeout(t)})};
-  if(u)subLyr();
-  if(isOwner)fdb.doc('members/list').get().then(d=>{$('#members').value=((d.exists&&d.data().emails)||[]).join(', ')}).catch(()=>{});
+  if(u){subLyr();
+   // Spremembe, ki od prejšnjič še čakajo na signal.
+   let done=false;const w=fdb.waitForPendingWrites().catch(()=>{}).then(()=>{done=true});setTimeout(()=>{if(!done&&ME&&ME.uid===u.uid)track(w)},2500)}
+  if(isOwner)fdb.doc('members/list').get().then(d=>{$('#members').value=((d.exists&&d.data().emails)||[]).join(', ');memOk=true}).catch(()=>{});
   setRole();if(!leadBack())stRefresh()});
  setRole();
- for(const c of COLL)db.collection(c).onSnapshot(sn=>{const o={};sn.docs.forEach(d=>o[d.id]=d.data());S[c]=o;if(c==='songs')mergeLyr();loaded(c);if(c==='songs'&&!leadBack())stRefresh()},e=>{status.textContent='Napaka pri branju: '+(e&&e.message||e)});
- db.doc('live/stage').onSnapshot(sn=>{const was=liveOn();const old=live;live=sn.exists?sn.data():null;if(leadBack())return;if(!liveOn()&&was&&!lead){liveUi();return}
+ for(const c of COLL)db.collection(c).onSnapshot(sn=>{const o={};sn.docs.forEach(d=>o[d.id]=d.data());S[c]=o;if(c==='songs'){mergeLyr();noData=sn.empty&&sn.metadata.fromCache;offUi()}loaded(c);if(c==='songs'&&!leadBack())stRefresh()},e=>{status.textContent='Napaka pri branju: '+(e&&e.message||e)});
+ db.doc('live/stage').onSnapshot({includeMetadataChanges:true},sn=>{if(sn.metadata.fromCache)return;const was=liveOn();const old=live;live=sn.exists?sn.data():null;if(leadBack())return;if(!liveOn()&&was&&!lead){liveUi();return}
   const k=l=>l&&JSON.stringify([l.on,l.list,l.i,l.p,l.x||null]);if(was&&k(old)===k(live)&&!$('#stage').hidden){liveUi();return}applyLive()},()=>{});
  document.addEventListener('click',async e=>{const t=e.target.closest('[data-act]');if(!t||!isOwner)return;
-  if(t.dataset.act==='saveMembers'){const ml=s=>$(s).value.split(/[\s,;]+/).map(low).filter(x=>x.includes('@')),emails=ml('#members'),nt=ml('#noters'),tuj=nt.filter(x=>!emails.includes(x));if(tuj.length){toast('Med člani manjka: '+tuj.join(', '));return}
+  if(t.dataset.act==='saveMembers'){if(!net()||!memOk){toast('Za urejanje članov rabiš internet. Osveži stran, ko bo signal.');return}const ml=s=>$(s).value.split(/[\s,;]+/).map(low).filter(x=>x.includes('@')),emails=ml('#members'),nt=ml('#noters'),tuj=nt.filter(x=>!emails.includes(x));if(tuj.length){toast('Med člani manjka: '+tuj.join(', '));return}
    try{await fdb.doc('members/list').set({emails});await fdb.doc('members/note').set({emails:nt});toast('Shranjeno: '+emails.length+' članov'+(nt.length?', '+nt.length+' z notami':''))}catch(er){toast('Ni shranjeno: '+er.message)}}
   if(t.dataset.act==='backup'){const d={};for(const c of COLL)d[c]=JSON.parse(JSON.stringify(S[c]));d.contacts=S.contacts;await dls.save({filename:'brin-kvintet-kopija.json',data:JSON.stringify(d,null,1)})}});
  $('#restore').addEventListener('change',async e=>{const f=e.target.files[0];if(!f||!isOwner)return;try{const d=JSON.parse(await f.text());let n=0;
