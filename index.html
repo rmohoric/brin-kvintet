@@ -556,10 +556,13 @@ function stageOpen(list,i){stL=list.filter(id=>S.songs[id]);if(!stL.length){toas
 const stBreak=()=>(stI+1)%RUNDA===0&&stI<stL.length-1;
 function stGo(d){if(d>0){if(stP){stP=false;stI++}else if(stBreak())stP=true;else if(stI<stL.length-1)stI++;else return}
  else{if(stP)stP=false;else if(stI>0){stI--;stP=stBreak()}else return}stageDraw()}
-function stageDraw(){const s=S.songs[stL[stI]];const nx=S.songs[stL[stI+1]];const b=$('#stbody');b.style.setProperty('--fs',stFs+'px');
+const noLyr=()=>({out:'Besedilo vidijo samo prijavljeni člani. Zapri oder (✕) in klikni »Prijava«.',load:'Nalagam besedilo…',no:'Tvoj mail ni na seznamu članov, zato besedila ne vidiš. Prosi Roka, da ga doda.'})[konSt]||'(ni besedila)';
+// Ko pesmi ali besedila pridejo z baze šele po odprtju odra, ga osveži na istem mestu.
+function stRefresh(){if($('#stage').hidden){applyLive();return}if(!S.songs[stL[stI]])return;const b=$('#stbody'),y=b.scrollTop;stageDraw(true);b.scrollTop=y}
+function stageDraw(quiet){const s=S.songs[stL[stI]];const nx=S.songs[stL[stI+1]];const b=$('#stbody');b.style.setProperty('--fs',stFs+'px');
  if(stP){const k=(stI+1)/RUNDA;b.innerHTML=`<div class="premor"><div class="meta">Konec runde ${k}</div><h1>Premor</h1><div class="nxt">Runda ${k+1} se začne s pesmijo: ${esc(nx.title)}${nx.key?' ('+esc(nx.key)+')':''}</div></div>`}
- else b.innerHTML=`<h1>${esc(s.title)}</h1><div class="meta">${esc([s.key,s.artist].filter(Boolean).join(' · '))}</div><pre>${esc(s.lyrics||'(ni besedila)')}</pre>${nx?`<div class="nxt">${(stI+1)%RUNDA?'Naslednja: '+esc(nx.title)+(nx.key?' ('+esc(nx.key)+')':''):'Sledi premor'}</div>`:''}`;
- b.scrollTop=0;{const k=Math.floor(stI/RUNDA);$('#stpos').textContent=stP?'Premor':stL.length>1?'Runda '+(k+1)+' · '+(stI%RUNDA+1)+' / '+Math.min(RUNDA,stL.length-k*RUNDA):'1 / 1'}if(lead)pushLive()}
+ else b.innerHTML=`<h1>${esc(s.title)}</h1><div class="meta">${esc([s.key,s.artist].filter(Boolean).join(' · '))}</div><pre>${esc(s.lyrics||noLyr())}</pre>${nx?`<div class="nxt">${(stI+1)%RUNDA?'Naslednja: '+esc(nx.title)+(nx.key?' ('+esc(nx.key)+')':''):'Sledi premor'}</div>`:''}`;
+ b.scrollTop=0;{const k=Math.floor(stI/RUNDA);$('#stpos').textContent=stP?'Premor':stL.length>1?'Runda '+(k+1)+' · '+(stI%RUNDA+1)+' / '+Math.min(RUNDA,stL.length-k*RUNDA):'1 / 1'}if(lead&&!quiet)pushLive()}
 addEventListener('keydown',e=>{if($('#stage').hidden)return;if(['ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();stGo(1)}else if(['ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();stGo(-1)}else if(e.key==='Escape')stClose()});
 async function doImport(){
  let d;try{d=JSON.parse($('#imptxt').value)}catch(e){toast('Podatki niso v pravi obliki');return}
@@ -661,11 +664,14 @@ function loaded(k){got[k]=true;if(Object.values(got).every(Boolean)){clearTimeou
  $('#auth').onclick=()=>auth.currentUser?auth.signOut():auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>toast('Prijava ni uspela: '+(e&&e.message||e)));
  auth.onAuthStateChanged(u=>{isOwner=!!(u&&u.email&&u.email.toLowerCase()===OWNER);
   if(unLyr){unLyr();unLyr=null}for(const k in LYR)delete LYR[k];mergeLyr();S.contacts={};edKon=null;konSt=u?'load':'out';
-  if(u)unLyr=fdb.collection('lyrics').onSnapshot(sn=>{for(const k in LYR)delete LYR[k];S.contacts={};sn.docs.forEach(d=>{if(d.id.startsWith(KP))S.contacts[d.id.slice(KP.length)]=d.data();else LYR[d.id]=d.data().text||''});konSt='ok';mergeLyr();render()},()=>{konSt='no';render()});
+  const subLyr=()=>{unLyr=fdb.collection('lyrics').onSnapshot(sn=>{for(const k in LYR)delete LYR[k];S.contacts={};sn.docs.forEach(d=>{if(d.id.startsWith(KP))S.contacts[d.id.slice(KP.length)]=d.data();else LYR[d.id]=d.data().text||''});konSt='ok';mergeLyr();render();stRefresh()},()=>{konSt='no';render();stRefresh();
+   // morda ga skrbnik ravno dodaja na seznam: poskusi znova brez osveževanja strani
+   const t=setTimeout(subLyr,20000);unLyr=()=>clearTimeout(t)})};
+  if(u)subLyr();
   if(isOwner)fdb.doc('members/list').get().then(d=>{$('#members').value=((d.exists&&d.data().emails)||[]).join(', ')}).catch(()=>{});
-  setRole()});
+  setRole();stRefresh()});
  setRole();
- for(const c of COLL)db.collection(c).onSnapshot(sn=>{const o={};sn.docs.forEach(d=>o[d.id]=d.data());S[c]=o;if(c==='songs')mergeLyr();loaded(c)},e=>{status.textContent='Napaka pri branju: '+(e&&e.message||e)});
+ for(const c of COLL)db.collection(c).onSnapshot(sn=>{const o={};sn.docs.forEach(d=>o[d.id]=d.data());S[c]=o;if(c==='songs')mergeLyr();loaded(c);if(c==='songs')stRefresh()},e=>{status.textContent='Napaka pri branju: '+(e&&e.message||e)});
  db.doc('live/stage').onSnapshot(sn=>{const was=liveOn();live=sn.exists?sn.data():null;if(!liveOn()&&was&&!lead){liveUi();return}applyLive()},()=>{});
  document.addEventListener('click',async e=>{const t=e.target.closest('[data-act]');if(!t||!isOwner)return;
   if(t.dataset.act==='saveMembers'){const emails=$('#members').value.split(/[\s,;]+/).map(x=>x.trim().toLowerCase()).filter(x=>x.includes('@'));try{await fdb.doc('members/list').set({emails});toast('Shranjeno: '+emails.length+' članov')}catch(er){toast('Ni shranjeno: '+er.message)}}
