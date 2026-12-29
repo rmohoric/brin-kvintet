@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Brin Kvintet</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="ikone/apple-touch-icon.png"><link rel="icon" type="image/png" href="ikone/ikona-192.png">
+<meta name="theme-color" content="#0b1220"><meta name="apple-mobile-web-app-title" content="Brin Kvintet">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -314,6 +316,12 @@ td input[type=date],td input[type=time]{min-width:9.5em}
 .kon a{color:light-dark(#1f5fd6,#8ab4ff);text-decoration:none;min-height:44px;display:flex;align-items:center;overflow-wrap:anywhere}
 .kon a:hover{text-decoration:underline}
 @media(prefers-reduced-motion:reduce){.livetag{animation:none}}
+.inst{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--wine);border-radius:var(--r);padding:10px 12px;margin-bottom:14px}
+.inst img{width:44px;height:44px;border-radius:10px;flex:none}.inst div{flex:1}.inst b{display:block;line-height:1.25}.inst small{color:var(--mut)}
+#instdlg{max-width:440px;width:calc(100% - 32px);border:1px solid var(--line);border-top:4px solid var(--wine);border-radius:10px;padding:20px;background:var(--card);color:var(--ink)}
+#instdlg::backdrop{background:rgba(5,8,14,.7)}#instdlg h2{font-size:28px}#instdlg ol{padding-left:22px;margin:14px 0}#instdlg li{margin:8px 0}#instdlg p{margin:12px 0}
+.instfoot{text-align:center;margin:18px 0}
+@media(max-width:800px){.inst small{display:none}.inst .main{padding:8px 14px;font-size:14px}.inst .x{margin:0 -8px 0 -6px}main .inst{margin-top:12px}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 <script>(()=>{const fit=el=>{const n=Math.max((el.value||'').length,(el.placeholder||'').length,4);el.size=n+1};new MutationObserver(()=>{for(const el of document.querySelectorAll('main td input:not([type])'))fit(el)}).observe(document,{childList:true,subtree:true});document.addEventListener('input',e=>{if(e.target.matches&&e.target.matches('main td input:not([type])'))fit(e.target)})})()</script>
@@ -346,6 +354,7 @@ td input[type=date],td input[type=time]{min-width:9.5em}
  </div>
 </header>
 <main class="wrap">
+ <div class="inst" id="inst" hidden><img src="ikone/ikona-192.png" alt=""><div><b>Imej Brin Kvintet kot aplikacijo</b><small>Odpre se z ikone, brez iskanja povezave.</small></div><button class="main" data-inst="go">Dodaj</button><button class="x" data-inst="hide" aria-label="Skrij">×</button></div>
  <p class="note" id="status">Nalagam podatke…</p>
  <section id="v-pesmi" hidden>
   <div class="split">
@@ -414,7 +423,9 @@ td input[type=date],td input[type=time]{min-width:9.5em}
    <div id="kontakti"></div>
   </div>
  </section>
+ <p class="instfoot" id="instfoot" hidden><button data-inst="go">Dodaj na domači zaslon</button></p>
 </main>
+<dialog id="instdlg" aria-labelledby="insth"><h2 id="insth">Dodaj na domači zaslon</h2><div id="instb"></div><div class="bar"><button class="main" data-inst="close" style="flex:1">Razumem</button><button data-inst="done" id="instdone" style="flex:1">Sem že dodal</button></div></dialog>
 <datalist id="dl-songs"></datalist>
 <button id="livebtn" class="livebtn" data-act="liveJoin" hidden></button>
 <div id="stage" hidden><div class="stop"><button data-act="stClose" aria-label="Zapri">✕</button><span id="stpos"></span><span class="grow"></span><span id="stlive" class="livetag" hidden></span><button data-act="stLead" id="stlead" class="lead" hidden>📡 Vodi vse</button><button data-act="stSmall" aria-label="Manjša pisava">A−</button><button data-act="stBig" aria-label="Večja pisava">A+</button></div>
@@ -683,5 +694,32 @@ function loaded(k){got[k]=true;if(Object.values(got).every(Boolean)){clearTimeou
 }
 </script>
 <script>(()=>{const h=document.querySelector('header'),n=h&&h.querySelector('nav');const fit=()=>{if(!h||!n)return;h.style.top=innerWidth<=800?(-(h.offsetHeight-n.offsetHeight-4))+'px':''};addEventListener('resize',fit);new ResizeObserver(fit).observe(h);fit()})()</script>
+<script>
+// Dodajanje na domači zaslon: Chrome in Edge pokažeta svoje okno, iPhone tega ne dovoli, zato pokažemo korake.
+{
+const $=s=>document.querySelector(s),UA=navigator.userAgent;
+const IOS=/iPhone|iPad|iPod/.test(UA)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),AND=/Android/.test(UA);
+const IN=/FBAN|FBAV|FB_IAB|Instagram|Messenger|Snapchat|LinkedInApp|TikTok/i.test(UA)||(AND&&/; wv\)/.test(UA));
+const app=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+// brin-inst: 'skrito' = zaprta pasica (gumb na dnu ostane), 'dodano' = aplikacija je na telefonu (oboje izgine)
+const ls={get:()=>{try{return localStorage.getItem('brin-inst')}catch(e){return null}},set:v=>{try{v?localStorage.setItem('brin-inst',v):localStorage.removeItem('brin-inst')}catch(e){}}};
+let ev=null;
+const show=()=>{const can=!app()&&ls.get()!=='dodano'&&!!(ev||IOS||AND);$('#inst').hidden=!can||!!ls.get();$('#instfoot').hidden=!can};
+const steps=()=>IN?['V tem oknu dodajanje ne deluje, ker je stran odprta znotraj druge aplikacije.',['Odpri meni <b>⋯</b> ali <b>⋮</b> na vrhu.','Izberi <b>Odpri v brskalniku</b>.','Tam še enkrat klikni <b>Dodaj</b>.']]
+ :IOS?['Na iPhonu to narediš v Safariju:',['Tapni <b>Deli</b> (kvadrat s puščico navzgor). Če ga ne vidiš, je v meniju <b>⋯</b> ob naslovu strani.','Pomakni se navzdol in izberi <b>Dodaj na začetni zaslon</b> (Add to Home Screen).','Če vidiš stikalo <b>Odpri kot spletno aplikacijo</b> (Open as Web App), naj bo vklopljeno. Potrdi z <b>Dodaj</b> (Add).'],'Besedila in kontakti: v novi aplikaciji se še enkrat prijavi z Googlom.']
+ :['V Chromu:',['Odpri meni <b>⋮</b> zgoraj desno.','Izberi <b>Dodaj na začetni zaslon</b> ali <b>Namesti aplikacijo</b>.','Potrdi.']];
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();ev=e;if(ls.get()==='dodano')ls.set('');show()});
+addEventListener('appinstalled',()=>{ev=null;ls.set('dodano');show()});
+// Chrome na Androidu zna povedati, ali je aplikacija že nameščena, tudi ko je stran odprta v brskalniku.
+if(navigator.getInstalledRelatedApps)navigator.getInstalledRelatedApps().then(a=>{if(a.length){ls.set('dodano');show()}}).catch(()=>{});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-inst]');if(!b)return;const a=b.dataset.inst;
+ if(a==='hide'){ls.set('skrito');show()}
+ if(a==='done'){ls.set('dodano');$('#instdlg').close();show()}
+ if(a==='close')$('#instdlg').close();
+ if(a==='go'){if(ev){const p=ev;ev=null;p.prompt();await p.userChoice;show();return}
+  const [t,l,n]=steps();$('#instb').innerHTML=`<p>${t}</p><ol>${l.map(x=>`<li>${x}</li>`).join('')}</ol>${n?`<p>${n}</p>`:''}`;$('#instdone').hidden=IN;$('#instdlg').showModal()}});
+show();
+}
+</script>
 </body>
 </html>

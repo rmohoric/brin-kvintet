@@ -1,0 +1,18 @@
+{
+  "id": "/brin-kvintet/",
+  "name": "Brin Kvintet",
+  "short_name": "Brin Kvintet",
+  "description": "Špili, vaje, pesmi in setliste ansambla Brin Kvintet",
+  "lang": "sl",
+  "start_url": "/brin-kvintet/",
+  "scope": "/brin-kvintet/",
+  "display": "standalone",
+  "background_color": "#0b0f17",
+  "theme_color": "#0b1220",
+  "related_applications": [{"platform": "webapp", "url": "https://rmohoric.github.io/brin-kvintet/manifest.webmanifest"}],
+  "icons": [
+    {"src": "ikone/ikona-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "ikone/ikona-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "ikone/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
