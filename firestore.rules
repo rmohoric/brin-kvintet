@@ -10,6 +10,17 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/members/list)
         && request.auth.token.email in get(/databases/$(database)/documents/members/list).data.emails);
     }
+    // Ozvočenje (stran /ozvocenje/): bere vsak prijavljen, ureja lastnik in skrbniki iz members/sound.
+    function soundAdmin() {
+      return owner() || (request.auth != null && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/members/sound)
+        && request.auth.token.email in get(/databases/$(database)/documents/members/sound).data.emails);
+    }
+    match /members/sound { allow read: if soundAdmin(); }
+    match /ozvocenje/main/{coll}/{id} {
+      allow read: if request.auth != null;
+      allow write: if soundAdmin();
+    }
     match /lyrics/{id} { allow read: if member(); allow write: if owner(); }
     match /members/{id} { allow read, write: if owner(); }
     match /{coll}/{id} {
