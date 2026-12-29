@@ -306,7 +306,13 @@ td input[type=date],td input[type=time]{min-width:9.5em}
 }
 
 .btnlike{display:inline-flex;align-items:center;min-height:44px;padding:8px 18px;border:1.5px solid var(--line);border-radius:6px;font-weight:600}
-.ro .own{display:none!important}
+.ro .own,.ro [data-act=addKon],.ro [data-act=editKon]{display:none!important}
+@media(max-width:480px){header nav a{flex:1 0 auto;justify-content:center;padding-inline:6px;font-size:16px;letter-spacing:.01em}}
+.kons{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
+.kon{border:1px solid var(--line);border-radius:10px;padding:14px;display:grid;gap:8px;align-content:start}
+.kon .kh{display:flex;gap:10px;align-items:start}.kon h3{font-size:24px}.kon .rl{color:var(--mut);font-size:14px}
+.kon a{color:light-dark(#1f5fd6,#8ab4ff);text-decoration:none;min-height:44px;display:flex;align-items:center;overflow-wrap:anywhere}
+.kon a:hover{text-decoration:underline}
 @media(prefers-reduced-motion:reduce){.livetag{animation:none}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -336,7 +342,7 @@ td input[type=date],td input[type=time]{min-width:9.5em}
    <div class="stats" id="stats"></div>
   </div>
   <button id="auth" class="instb"></button>
-  <nav aria-label="Pogledi"><a href="#spili">Špili</a><a href="#vaje">Vaje</a><a href="#pesmi">Pesmi</a><a href="#setliste">Setliste</a></nav>
+  <nav aria-label="Pogledi"><a href="#spili">Špili</a><a href="#vaje">Vaje</a><a href="#pesmi">Pesmi</a><a href="#setliste">Setliste</a><a href="#kontakti">Kontakti</a></nav>
  </div>
 </header>
 <main class="wrap">
@@ -357,7 +363,7 @@ td input[type=date],td input[type=time]{min-width:9.5em}
   </details>
 <div class="panel own" id="ownp" hidden>
  <div class="ph"><h2 class="grow">Skrbnik</h2></div>
- <label class="lab">Člani, ki vidijo besedila (Gmail naslovi, ločeni z vejico)<textarea id="members" rows="2" placeholder="ime@gmail.com, ..."></textarea></label>
+ <label class="lab">Člani, ki vidijo besedila in kontakte (Gmail naslovi, ločeni z vejico)<textarea id="members" rows="2" placeholder="ime@gmail.com, ..."></textarea></label>
  <div class="bar" style="margin-top:10px"><button data-act="saveMembers" class="main">Shrani člane</button><span class="grow"></span><button data-act="backup">Izvozi varnostno kopijo</button><label class="tog" style="cursor:pointer"><input type="file" id="restore" accept=".json,application/json" hidden><span class="btnlike">Uvozi kopijo (.json)</span></label></div>
 </div>
  </section>
@@ -402,6 +408,12 @@ td input[type=date],td input[type=time]{min-width:9.5em}
    <div id="gigs-v"></div>
   </div>
  </section>
+ <section id="v-kontakti" hidden>
+  <div class="panel">
+   <div class="ph"><h2 class="grow">Kontakti</h2><button class="main" data-act="addKon">+ Nov kontakt</button></div>
+   <div id="kontakti"></div>
+  </div>
+ </section>
 </main>
 <datalist id="dl-songs"></datalist>
 <button id="livebtn" class="livebtn" data-act="liveJoin" hidden></button>
@@ -417,9 +429,11 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const uid=()=>(self.crypto&&crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2)).replace(/-/g,'').slice(0,16);
 const norm=s=>String(s||'').toLowerCase().replace(/[\s\u2013\u2014-]+/g,'');
 const COLL=['songs','setlists','gigs','vaje'];
-const S={songs:{},setlists:{},gigs:{},vaje:{}};
+const S={songs:{},setlists:{},gigs:{},vaje:{},contacts:{}};
 let db=null,dirty=false,undo=null,tt=null,dls=null;
 const q={};
+// Kontakti so v zbirki lyrics (id kontakt-…), ker jo pravila baze pustijo brati samo članom.
+const KP='kontakt-',path=(c,id)=>c==='contacts'?'lyrics/'+KP+id:c+'/'+id;
 const LS='brin-oprema-v1';
 function local(){try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}}
 let SV={n:0,err:0,t:null};
@@ -431,7 +445,7 @@ function track(pr){SV.n++;SV.err=0;svShow();return pr.then(()=>{SV.n--;svShow()}
 function put(c,id,obj){
  S[c][id]=obj;
  if(!db){local();return}
- const k=c+'/'+id;
+ const k=path(c,id);
  if(c==='songs'){const {lyrics,...rest}=obj;const t=lyrics||'';
   q[k]=(q[k]||Promise.resolve()).then(()=>track(db.doc(k).set(rest))).catch(e=>toast('Ni shranjeno: '+(e&&e.message||e)));
   if(t!==(LYR[id]||'')){LYR[id]=t;const lk='lyrics/'+id;q[lk]=(q[lk]||Promise.resolve()).then(()=>track(db.doc(lk).set({text:t}))).catch(e=>toast('Besedilo ni shranjeno: '+(e&&e.message||e)))}
@@ -442,7 +456,7 @@ const LYR={};function mergeLyr(){for(const [id,s] of Object.entries(S.songs))s.l
 function remove(c,id,label){
  const old=S[c][id];if(!old)return;
  delete S[c][id];draw();
- if(db){const k=c+'/'+id;q[k]=(q[k]||Promise.resolve()).then(()=>db.doc(k).delete()).catch(e=>toast('Ni izbrisano: '+(e&&e.message||e)))}else local();
+ if(db){const k=path(c,id);q[k]=(q[k]||Promise.resolve()).then(()=>db.doc(k).delete()).catch(e=>toast('Ni izbrisano: '+(e&&e.message||e)))}else local();
  toast('Izbrisano: '+(label||'vrstica'),()=>{put(c,id,old);draw()});
 }
 function toast(m,fn){
@@ -555,12 +569,28 @@ async function doImport(){
  let k=0;for(const[name,ids] of sets){if(!ids||!ids.length)continue;const id='bhs_'+norm(name).replace(/[^a-z0-9]/g,'')+'_'+k;k++;const obj={name,songs:ids.map(x=>'bh_'+x)};S.setlists[id]=obj;try{await db.doc('setlists/'+id).set(obj)}catch(e){toast('Napaka: '+(e.message||e))}await new Promise(r=>setTimeout(r,40))}
  $('#impst').textContent='Uvoženo: '+n+' pesmi, '+k+' setlist.';$('#imptxt').value='';btn.disabled=false;draw()}
 function drawLists(){$('#dl-songs').innerHTML=songsArr().map(s=>`<option value="${esc(songLabel(s))}"></option>`).join('')}
+let konSt='out',edKon=null;
+function drawKon(force){
+ const el=$('#kontakti');
+ // odprta kartica se med shranjevanjem ne izriše znova, sicer klik na »Končano« izgine
+ if(!force&&konSt==='ok'&&S.contacts[edKon]&&el.querySelector(`[data-f][data-id="${edKon}"]`))return;
+ if(konSt!=='ok'){el.innerHTML='<div class="empty">'+({out:'Kontakti so vidni samo članom. Klikni »Prijava« zgoraj in se prijavi z Googlom.',load:'Nalagam kontakte…',no:'Tvoj mail še ni na seznamu članov. Prosi Roka, da ga doda.'})[konSt]+'</div>';return}
+ const a=Object.entries(S.contacts).map(([id,v])=>({id,...v})).sort((x,y)=>String(x.name||'').localeCompare(String(y.name||''),'sl'));
+ const F=[['name','Ime in priimek','text'],['role','Vloga','text'],['phone','Telefon','tel'],['email','E-pošta','email'],['address','Naslov','text']];
+ el.innerHTML=a.length?'<div class="kons">'+a.map(k=>`<div class="kon">`+(edKon===k.id&&!document.body.classList.contains('ro')
+  ?F.map(([f,l,t])=>`<label class="lab">${l}<input type="${t}" data-c="contacts" data-id="${esc(k.id)}" data-f="${f}" value="${esc(k[f])}"></label>`).join('')+`<div class="bar" style="margin:4px 0 0"><button class="main" data-act="editKon" data-id="">Končano</button><button data-act="del" data-c="contacts" data-id="${esc(k.id)}">Izbriši</button></div>`
+  :`<div class="kh"><div class="grow" style="flex:1"><h3>${esc(k.name||'Brez imena')}</h3><div class="rl">${esc(k.role)}</div></div><button data-act="editKon" data-id="${esc(k.id)}">Uredi</button></div><div>`
+   +(k.phone?`<a href="tel:${esc(String(k.phone).replace(/[^+\d]/g,''))}">${esc(k.phone)}</a>`:'')
+   +(k.email?`<a href="mailto:${esc(k.email)}">${esc(k.email)}</a>`:'')
+   +(k.address?`<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(k.address)}" target="_blank" rel="noopener">${esc(k.address)}</a>`:'')+'</div>')+'</div>').join('')+'</div>'
+  :'<div class="empty">Ni vpisanih kontaktov.</div>';
+}
 function drawStats(){
  const t=ymd(new Date()),next=c=>{const e=evs(c).find(g=>g.date&&g.date>=t);if(!e)return'–';const[,m,d]=e.date.split('-').map(Number);return d+'. '+m+'.'};
  const st=[[next('gigs'),'naslednji špil'],[next('vaje'),'naslednja vaja'],[songsArr().length,'pesmi'],[setsArr().length,'setlist']];
  $('#stats').innerHTML=st.map(([b,s])=>`<div class="stat"><b>${esc(b)}</b><span>${s}</span></div>`).join('');
 }
-function draw(){drawLists();drawSongs();drawSets();drawGigs();drawStats()}
+function draw(){drawLists();drawSongs();drawSets();drawGigs();drawKon();drawStats()}
 const typing=()=>{const a=document.activeElement;return a&&a.matches&&a.matches('main input:not([type=checkbox]),main textarea')};
 function render(){if(typing()){dirty=true;return}dirty=false;draw()}
 document.addEventListener('focusout',()=>setTimeout(()=>{if(dirty&&!typing()){dirty=false;draw()}},0));
@@ -580,6 +610,8 @@ document.addEventListener('click',async e=>{
  if(a==='backSet'){selSet=null;drawSets()}
  if(a==='openSong'){selSong=b.dataset.id;location.hash='#pesmi';drawSongs()}
  if(a==='addSong'){const id=uid();put('songs',id,{title:'',artist:'',key:'',dur:'',lyrics:'',notes:''});selSong=id;$('#sq').value='';draw();const el=document.querySelector(`[data-c="songs"][data-id="${id}"][data-f="title"]`);if(el)el.focus()}
+ if(a==='addKon'&&konSt==='ok'){const id=uid();put('contacts',id,{name:'',role:'',phone:'',email:'',address:''});edKon=id;drawKon(true);const el=document.querySelector(`[data-c="contacts"][data-id="${id}"]`);if(el)el.focus()}
+ if(a==='editKon'){edKon=b.dataset.id||null;drawKon(true)}
  if(a==='pickSet'){selSet=b.dataset.id;drawSets();if(innerWidth<=800)scrollTo(0,0)}
  if(a==='addSet'){const id=uid();put('setlists',id,{name:'',songs:[]});selSet=id;draw();const el=document.querySelector(`[data-c="setlists"][data-id="${id}"][data-f="name"]`);if(el)el.focus()}
  if(a==='mvUp'||a==='mvDn'){const arr=[...(S.setlists[selSet].songs||[])].filter(id=>S.songs[id]),i=+b.dataset.i,j=a==='mvUp'?i-1:i+1;if(j>=0&&j<arr.length){[arr[i],arr[j]]=[arr[j],arr[i]];saveSetSongs(arr)}}
@@ -607,7 +639,7 @@ document.addEventListener('click',async e=>{
  if(a==='del'){const c=b.dataset.c,o=S[c][b.dataset.id];remove(c,b.dataset.id,o&&(c==='songs'?(o.title||'pesem'):c==='setlists'?'setlista '+(o.name||''):c==='gigs'?'špil '+(o.place||o.name||fmtD(o.date)):c==='vaje'?'vaja '+(o.place||o.name||fmtD(o.date)):o.name))}
 });
 async function copy(t){try{await navigator.clipboard.writeText(t);toast('Kopirano v odložišče')}catch(e){toast('Kopiranje ni dovoljeno v tem oknu')}}
-function route(){const h=(location.hash||'#spili').slice(1),v=['spili','vaje','pesmi','setliste'].includes(h)?h:'spili';
+function route(){const h=(location.hash||'#spili').slice(1),v=['spili','vaje','pesmi','setliste','kontakti'].includes(h)?h:'spili';
  for(const s of document.querySelectorAll('main section'))s.hidden=s.id!=='v-'+v;
  for(const a of document.querySelectorAll('nav a'))a.toggleAttribute('aria-current',a.getAttribute('href')==='#'+v),a.getAttribute('href')==='#'+v&&a.setAttribute('aria-current','page');}
 $('#showpast').addEventListener('change',drawGigs);$('#showpast-v').addEventListener('change',drawGigs);$('#sq').addEventListener('input',drawSongs);addEventListener('hashchange',route);route();draw();
@@ -628,8 +660,8 @@ function loaded(k){got[k]=true;if(Object.values(got).every(Boolean)){clearTimeou
   const u=auth.currentUser;$('#auth').textContent=u?(innerWidth<=800?'Odjava':'Odjava ('+(u.email||'')+')'):'Prijava';$('#auth').title=u?(u.email||''):'';render()};
  $('#auth').onclick=()=>auth.currentUser?auth.signOut():auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>toast('Prijava ni uspela: '+(e&&e.message||e)));
  auth.onAuthStateChanged(u=>{isOwner=!!(u&&u.email&&u.email.toLowerCase()===OWNER);
-  if(unLyr){unLyr();unLyr=null}for(const k in LYR)delete LYR[k];mergeLyr();
-  if(u)unLyr=fdb.collection('lyrics').onSnapshot(sn=>{for(const k in LYR)delete LYR[k];sn.docs.forEach(d=>LYR[d.id]=d.data().text||'');mergeLyr();render()},()=>{});
+  if(unLyr){unLyr();unLyr=null}for(const k in LYR)delete LYR[k];mergeLyr();S.contacts={};edKon=null;konSt=u?'load':'out';
+  if(u)unLyr=fdb.collection('lyrics').onSnapshot(sn=>{for(const k in LYR)delete LYR[k];S.contacts={};sn.docs.forEach(d=>{if(d.id.startsWith(KP))S.contacts[d.id.slice(KP.length)]=d.data();else LYR[d.id]=d.data().text||''});konSt='ok';mergeLyr();render()},()=>{konSt='no';render()});
   if(isOwner)fdb.doc('members/list').get().then(d=>{$('#members').value=((d.exists&&d.data().emails)||[]).join(', ')}).catch(()=>{});
   setRole()});
  setRole();
@@ -637,9 +669,9 @@ function loaded(k){got[k]=true;if(Object.values(got).every(Boolean)){clearTimeou
  db.doc('live/stage').onSnapshot(sn=>{const was=liveOn();live=sn.exists?sn.data():null;if(!liveOn()&&was&&!lead){liveUi();return}applyLive()},()=>{});
  document.addEventListener('click',async e=>{const t=e.target.closest('[data-act]');if(!t||!isOwner)return;
   if(t.dataset.act==='saveMembers'){const emails=$('#members').value.split(/[\s,;]+/).map(x=>x.trim().toLowerCase()).filter(x=>x.includes('@'));try{await fdb.doc('members/list').set({emails});toast('Shranjeno: '+emails.length+' članov')}catch(er){toast('Ni shranjeno: '+er.message)}}
-  if(t.dataset.act==='backup'){const d={};for(const c of COLL)d[c]=JSON.parse(JSON.stringify(S[c]));await dls.save({filename:'brin-kvintet-kopija.json',data:JSON.stringify(d,null,1)})}});
+  if(t.dataset.act==='backup'){const d={};for(const c of COLL)d[c]=JSON.parse(JSON.stringify(S[c]));d.contacts=S.contacts;await dls.save({filename:'brin-kvintet-kopija.json',data:JSON.stringify(d,null,1)})}});
  $('#restore').addEventListener('change',async e=>{const f=e.target.files[0];if(!f||!isOwner)return;try{const d=JSON.parse(await f.text());let n=0;
-  for(const c of COLL)for(const [id,v] of Object.entries(d[c]||{})){put(c,id,v);n++}
+  for(const c of [...COLL,'contacts'])for(const [id,v] of Object.entries(d[c]||{})){put(c,id,v);n++}
   toast('Uvoženo: '+n+' vrstic')}catch(er){toast('Uvoz ni uspel: '+er.message)}e.target.value=''});
 })();
 }
