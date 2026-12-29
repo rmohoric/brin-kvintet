@@ -107,6 +107,13 @@ textarea:focus{border-color:var(--wine);background:var(--card)}
 .big{font:700 24px "Barlow Condensed",sans-serif!important}
 .sitem{display:flex;gap:6px;align-items:center;border-top:1px solid var(--line);padding:4px 0}
 .sitem .t{flex:1}
+.runda{display:flex;gap:10px;align-items:center;margin-top:22px;padding:6px 0 6px 10px;border-left:4px solid var(--wine)}
+.runda:first-child{margin-top:0}
+.runda h3{margin:0;font:800 21px "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.03em}
+.runda small{opacity:.75;font-size:13px}
+.runda button{margin-left:auto}
+.premor{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+#stage .premor h1{font-size:clamp(48px,19vw,200px);line-height:1;margin:.1em 0;text-transform:uppercase}
 .sitem button{min-width:40px;padding:0 8px}
 .imp summary{cursor:pointer;font:600 16px "Barlow Condensed",sans-serif;min-height:32px}
 #stage{position:fixed;inset:0;z-index:20;background:#0e1420;color:#f3f1ea;display:flex;flex-direction:column}
@@ -478,7 +485,7 @@ function icsText(k='gigs'){const o=K[k];const e=s=>String(s||'').replace(/[\;,]/
  return ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Brin Kvintet//'+o.fn+'//SL',...evs(o.c).filter(g=>g.date).flatMap(g=>{const d=g.date.replace(/-/g,'');const t=g.time?g.time.replace(':','')+'00':'';
   let st=t?`DTSTART:${d}T${t}`:`DTSTART;VALUE=DATE:${d}`,en='';if(!t){const[y,m,dd]=g.date.split('-').map(Number);en='DTEND;VALUE=DATE:'+ymd(new Date(y,m-1,dd+1)).replace(/-/g,'')}else{const[y,m,dd]=g.date.split('-').map(Number),[hh,mm]=g.time.split(':').map(Number);const xx=new Date(y,m-1,dd,hh+(k==='vaje'?3:4),mm);en=`DTEND:${ymd(xx).replace(/-/g,'')}T${String(xx.getHours()).padStart(2,'0')}${String(xx.getMinutes()).padStart(2,'0')}00`}
   return['BEGIN:VEVENT','UID:'+g.id+'@brin-kvintet','DTSTAMP:'+now,st,en,'SUMMARY:'+e('Brin Kvintet – '+(k==='vaje'?'vaja'+(g.name?': '+g.name:''):(g.name||g.place||'špil'))),'LOCATION:'+e(g.place),'END:VEVENT']}),'END:VCALENDAR'].join('\r\n')}
-let selSong=null,selSet=null,stL=[],stI=0,stFs=28;
+let selSong=null,selSet=null,stL=[],stI=0,stP=false,stFs=28;
 const songsArr=()=>Object.entries(S.songs||{}).map(([id,v])=>({id,...v})).sort((a,b)=>String(a.title||'').localeCompare(String(b.title||''),'sl'));
 const setsArr=()=>Object.entries(S.setlists||{}).map(([id,v])=>({id,...v})).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'sl'));
 const songLabel=s=>(s.title||'Brez naslova')+(s.artist?' — '+s.artist:'');
@@ -499,22 +506,28 @@ function drawSongs(){
  if(ro)for(const x of ed.querySelectorAll('textarea'))x.readOnly=true;
 }
 const durSec=s=>{const m=String(s||'').match(/^(\d+):(\d{1,2})$/);return m?+m[1]*60+ +m[2]:0};
+// Runde se računajo sproti iz vrstnega reda, zato v bazi ni ničesar dodatnega.
+const RUNDA=15,rundeN=n=>Math.ceil(n/RUNDA);
+const rundeTxt=n=>{const r=rundeN(n),m=r%100;return r+' '+(m===1?'runda':m===2?'rundi':m===3||m===4?'runde':'rund')};
+const pesmiTxt=n=>n+(n%100===1?' pesem':' pesmi');
+function rundaHead(ids,i){const part=ids.slice(i,i+RUNDA),min=Math.floor(part.reduce((a,id)=>a+durSec(S.songs[id].dur),0)/60),n=i/RUNDA+1;
+ return `<div class="runda"><h3>Runda ${n}</h3><small>${pesmiTxt(part.length)}${min?' · '+min+' min':''}</small><button data-act="stageRunda" data-i="${i}" aria-label="Runda ${n} na oder">▶ Na oder</button></div>`}
 function drawSets(){
  setTimeout(()=>{const sp=$('#v-setliste .split');if(sp)sp.classList.toggle('picked',!!(selSet&&S.setlists[selSet]))},0);
  const all=setsArr();
- $('#setlist').innerHTML=all.length?all.map(l=>`<button class="srow${l.id===selSet?' on':''}" data-act="pickSet" data-id="${esc(l.id)}"><span><b>${esc(l.name||'Brez imena')}</b><small>${(l.songs||[]).length} pesmi</small></span></button>`).join(''):'<div class="empty">Ni setlist.</div>';
+ $('#setlist').innerHTML=all.length?all.map(l=>`<button class="srow${l.id===selSet?' on':''}" data-act="pickSet" data-id="${esc(l.id)}"><span><b>${esc(l.name||'Brez imena')}</b><small>${(n=>pesmiTxt(n)+(n?' · '+rundeTxt(n):''))((l.songs||[]).filter(id=>S.songs[id]).length)}</small></span></button>`).join(''):'<div class="empty">Ni setlist.</div>';
  const l=S.setlists[selSet],ed=$('#setedit');
  if(!l){ed.innerHTML='<div class="empty">Izberi setlisto na levi ali naredi novo.</div>';return}
  const ids=(l.songs||[]).filter(id=>S.songs[id]),tot=ids.reduce((a,id)=>a+durSec(S.songs[id].dur),0);
  ed.innerHTML=`<button class="back" data-act="backSet">‹ Vse setliste</button><div class="ph"><input class="big grow" data-c="setlists" data-id="${esc(selSet)}" data-f="name" value="${esc(l.name)}" placeholder="Ime setliste" aria-label="Ime setliste"><button class="main" data-act="stageSet">▶ Na oder</button><button class="x" data-act="del" data-c="setlists" data-id="${esc(selSet)}" aria-label="Izbriši setlisto">×</button></div>
-  <p class="note">${ids.length} pesmi${tot?' · '+Math.floor(tot/60)+' min':''}</p>
-  <div>${ids.map((id,i)=>{const s=S.songs[id];return `<div class="sitem"><span class="n" style="width:28px;text-align:right;font:700 17px 'Barlow Condensed',sans-serif;opacity:.6">${i+1}</span><button class="srow t" data-act="openSong" data-id="${esc(id)}"><span><b>${esc(s.title)}</b><small>${esc(s.artist||'')}</small></span>${s.key?`<span class="k">${esc(s.key)}</span>`:''}</button><span class="edc"><button data-act="mvUp" data-i="${i}" aria-label="Gor">↑</button><button data-act="mvDn" data-i="${i}" aria-label="Dol">↓</button><button class="x" data-act="rmFromSet" data-i="${i}" aria-label="Odstrani iz setliste">×</button></span></div>`}).join('')||'<div class="empty">Setlista je prazna.</div>'}</div>
+  <p class="note">${pesmiTxt(ids.length)}${ids.length?' · '+rundeTxt(ids.length):''}${tot?' · '+Math.floor(tot/60)+' min':''}</p>
+  <div>${ids.map((id,i)=>{const s=S.songs[id];return (i%RUNDA?'':rundaHead(ids,i))+`<div class="sitem"><span class="n" style="width:28px;text-align:right;font:700 17px 'Barlow Condensed',sans-serif;opacity:.6">${i+1}</span><button class="srow t" data-act="openSong" data-id="${esc(id)}"><span><b>${esc(s.title)}</b><small>${esc(s.artist||'')}</small></span>${s.key?`<span class="k">${esc(s.key)}</span>`:''}</button><span class="edc"><button data-act="mvUp" data-i="${i}" aria-label="Gor">↑</button><button data-act="mvDn" data-i="${i}" aria-label="Dol">↓</button><button class="x" data-act="rmFromSet" data-i="${i}" aria-label="Odstrani iz setliste">×</button></span></div>`}).join('')||'<div class="empty">Setlista je prazna.</div>'}</div>
   <div class="bar edc" style="margin-top:12px"><input id="addsong" list="dl-songs" placeholder="Dodaj pesem: začni tipkati naslov" aria-label="Dodaj pesem v setlisto" style="flex:1;background:var(--soft)"><button class="main" data-act="addToSet">Dodaj</button></div>`;
 }
 function saveSetSongs(arr){const l=S.setlists[selSet];if(!l)return;put('setlists',selSet,{...l,songs:arr});draw()}
 
 let lead=false,follow=true,live=null;
-function pushLive(on=true){if(!db)return;db.doc('live/stage').set({on,list:stL,i:stI,at:Date.now()}).catch(e=>{lead=false;liveUi();toast('Vodenje ni mogoče: samo urejevalec lahko vodi oder')})}
+function pushLive(on=true){if(!db)return;db.doc('live/stage').set({on,list:stL,i:stI,p:stP,at:Date.now()}).catch(e=>{lead=false;liveUi();toast('Vodenje ni mogoče: samo urejevalec lahko vodi oder')})}
 function stClose(){$('#stage').hidden=true;if(lead){lead=false;pushLive(false)}else if(live&&live.on)follow=false;liveUi()}
 const liveOn=()=>live&&live.on&&Date.now()-(live.at||0)<8*3600e3&&Array.isArray(live.list);
 function liveUi(){const on=liveOn()&&!lead;const st=!$('#stage').hidden;
@@ -522,13 +535,18 @@ function liveUi(){const on=liveOn()&&!lead;const st=!$('#stage').hidden;
  $('#stlive').hidden=!(lead||(on&&follow&&st));$('#stlive').textContent=lead?'V ŽIVO: vsi vidijo tvoj zaslon':'V ŽIVO: sledim vodji';
  const b=$('#livebtn');b.hidden=!(on&&(!follow||!st));if(on){const s=S.songs[live.list[live.i]];b.textContent='🔴 V živo: '+(s?s.title:'oder')+' · pridruži se'}}
 function applyLive(force){if(lead||!liveOn()){liveUi();return}
- if(follow||force){stL=live.list.filter(id=>S.songs[id]);if(stL.length){stI=Math.min(Math.max(0,live.i|0),stL.length-1);$('#stage').hidden=false;const o=lead;stageDraw()}}
+ if(follow||force){stL=live.list.filter(id=>S.songs[id]);if(stL.length){stI=Math.min(Math.max(0,live.i|0),stL.length-1);stP=!!live.p&&stBreak();$('#stage').hidden=false;const o=lead;stageDraw()}}
  liveUi()}
-function stageOpen(list,i){stL=list.filter(id=>S.songs[id]);if(!stL.length){toast('Ni pesmi za prikaz');return}stI=i||0;$('#stage').hidden=false;stageDraw();liveUi()}
+function stageOpen(list,i){stL=list.filter(id=>S.songs[id]);if(!stL.length){toast('Ni pesmi za prikaz');return}stI=i||0;stP=false;$('#stage').hidden=false;stageDraw();liveUi()}
+// Premor je zaslon med zadnjo pesmijo runde (stI) in prvo pesmijo naslednje.
+const stBreak=()=>(stI+1)%RUNDA===0&&stI<stL.length-1;
+function stGo(d){if(d>0){if(stP){stP=false;stI++}else if(stBreak())stP=true;else if(stI<stL.length-1)stI++;else return}
+ else{if(stP)stP=false;else if(stI>0){stI--;stP=stBreak()}else return}stageDraw()}
 function stageDraw(){const s=S.songs[stL[stI]];const nx=S.songs[stL[stI+1]];const b=$('#stbody');b.style.setProperty('--fs',stFs+'px');
- b.innerHTML=`<h1>${esc(s.title)}</h1><div class="meta">${esc([s.key,s.artist].filter(Boolean).join(' · '))}</div><pre>${esc(s.lyrics||'(ni besedila)')}</pre>${nx?`<div class="nxt">Naslednja: ${esc(nx.title)}${nx.key?' ('+esc(nx.key)+')':''}</div>`:''}`;
- b.scrollTop=0;$('#stpos').textContent=(stI+1)+' / '+stL.length;if(lead)pushLive()}
-addEventListener('keydown',e=>{if($('#stage').hidden)return;if(['ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();if(stI<stL.length-1){stI++;stageDraw()}}else if(['ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();if(stI>0){stI--;stageDraw()}}else if(e.key==='Escape')stClose()});
+ if(stP){const k=(stI+1)/RUNDA;b.innerHTML=`<div class="premor"><div class="meta">Konec runde ${k}</div><h1>Premor</h1><div class="nxt">Runda ${k+1} se začne s pesmijo: ${esc(nx.title)}${nx.key?' ('+esc(nx.key)+')':''}</div></div>`}
+ else b.innerHTML=`<h1>${esc(s.title)}</h1><div class="meta">${esc([s.key,s.artist].filter(Boolean).join(' · '))}</div><pre>${esc(s.lyrics||'(ni besedila)')}</pre>${nx?`<div class="nxt">${(stI+1)%RUNDA?'Naslednja: '+esc(nx.title)+(nx.key?' ('+esc(nx.key)+')':''):'Sledi premor'}</div>`:''}`;
+ b.scrollTop=0;{const k=Math.floor(stI/RUNDA);$('#stpos').textContent=stP?'Premor':stL.length>1?'Runda '+(k+1)+' · '+(stI%RUNDA+1)+' / '+Math.min(RUNDA,stL.length-k*RUNDA):'1 / 1'}if(lead)pushLive()}
+addEventListener('keydown',e=>{if($('#stage').hidden)return;if(['ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();stGo(1)}else if(['ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();stGo(-1)}else if(e.key==='Escape')stClose()});
 async function doImport(){
  let d;try{d=JSON.parse($('#imptxt').value)}catch(e){toast('Podatki niso v pravi obliki');return}
  if(!db){toast('Uvoz deluje samo s prijavo');return}
@@ -569,8 +587,9 @@ document.addEventListener('click',async e=>{
  if(a==='addToSet'){const v=norm($('#addsong').value);const s=songsArr().find(x=>norm(songLabel(x))===v)||songsArr().find(x=>norm(x.title)===v)||songsArr().find(x=>v&&norm(x.title).includes(v));if(!s){toast('Pesmi ni v knjižnici');return}saveSetSongs([...(S.setlists[selSet].songs||[]).filter(id=>S.songs[id]),s.id]);const el=$('#addsong');if(el)el.focus()}
  if(a==='stageSong')stageOpen([selSong],0);
  if(a==='stageSet')stageOpen(S.setlists[selSet].songs||[],0);
- if(a==='stPrev'&&stI>0){stI--;stageDraw()}
- if(a==='stNext'&&stI<stL.length-1){stI++;stageDraw()}
+ if(a==='stageRunda')stageOpen(S.setlists[selSet].songs||[],+b.dataset.i);
+ if(a==='stPrev')stGo(-1);
+ if(a==='stNext')stGo(1);
  if(a==='stClose')stClose();
  if(a==='stLead'){if(lead){lead=false;pushLive(false)}else{lead=true;follow=false;pushLive()}liveUi()}
  if(a==='liveJoin'){follow=true;applyLive(true)}
