@@ -22,10 +22,32 @@ service cloud.firestore {
       allow write: if soundAdmin();
     }
     match /lyrics/{id} { allow read: if member(); allow write: if owner(); }
+    // Potrditve špilov in vaj: vsak član piše samo svoj odgovor, vidijo jih samo člani.
+    match /odgovori/{id} {
+      allow read: if member();
+      allow create, update: if member()
+        && request.resource.data.keys().hasOnly(['ev', 'email', 'ans', 't', 'at'])
+        && id == request.resource.data.ev + '_' + request.auth.uid
+        && request.resource.data.email == request.auth.token.email.lower()
+        && request.resource.data.ans in ['da', 'ne']
+        && request.resource.data.t is string && request.resource.data.t.size() < 40
+        && request.resource.data.at is number;
+      allow delete: if owner();
+    }
+    // Naprave za obvestila: vsak član vpiše svojo, seznam bere samo lastnik.
+    match /obvestila/{id} {
+      allow read, delete: if owner();
+      allow create, update: if member()
+        && request.resource.data.keys().hasOnly(['email', 'token', 'at'])
+        && id.matches(request.auth.uid + '_[0-9a-f]{20}')
+        && request.resource.data.email == request.auth.token.email.lower()
+        && request.resource.data.token is string && request.resource.data.token.size() < 1000
+        && request.resource.data.at is number;
+    }
     match /members/{id} { allow read, write: if owner(); }
     match /{coll}/{id} {
-      allow read: if coll != 'lyrics' && coll != 'members';
-      allow write: if owner();
+      allow read: if coll != 'lyrics' && coll != 'members' && coll != 'odgovori' && coll != 'obvestila';
+      allow write: if owner() && coll != 'odgovori' && coll != 'obvestila';
     }
   }
 }
