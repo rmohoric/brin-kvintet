@@ -322,12 +322,27 @@ td input[type=date],td input[type=time]{min-width:9.5em}
 #instdlg::backdrop{background:rgba(5,8,14,.7)}#instdlg h2{font-size:28px}#instdlg ol{padding-left:22px;margin:14px 0}#instdlg li{margin:8px 0}#instdlg p{margin:12px 0}
 .instfoot{text-align:center;margin:18px 0}
 @media(max-width:800px){.inst small{display:none}.inst .main{padding:8px 14px;font-size:14px}.inst .x{margin:0 -8px 0 -6px}main .inst{margin-top:12px}}
+/* ---- potrditve ---- */
+.stack tr.odg td{border-top:0;padding:0 10px 14px;white-space:normal}
+.odgb{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.odgb button[aria-pressed=true].da{background:#15803d;border-color:#15803d;color:#fff}
+.odgb button[aria-pressed=true].ne{background:#b91c1c;border-color:#b91c1c;color:#fff}
+.odgl{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:14px}
+.odgl .da{color:light-dark(#15803d,#4ade80);font-weight:600}.odgl .ne{color:light-dark(#b91c1c,#f87171);font-weight:600}.odgl .ni{color:var(--mut)}
+.odgo{font-size:14px;margin:0 0 8px;font-weight:600}
+.cakaj{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;background:color-mix(in srgb,var(--gold) 18%,var(--card));border-left:4px solid var(--gold);border-radius:8px;padding:10px 14px;margin-bottom:14px;font-weight:600}
+.cakaj button{margin-left:auto}
+.cakaj.obv{background:var(--card);border-left-color:var(--wine)}
+.odgs{display:flex;gap:8px 14px;align-items:center;flex-wrap:wrap;margin-top:10px}.odgs small{color:var(--mut);font-size:13px}
+.ro .odgs{display:none}
+@media(max-width:760px){.stack tr.odg{border-top:0;padding:0 0 14px}.stack tr:has(+.odg){padding-bottom:4px}.stack tr.odg td{padding:0}.stack tr.odg td::before{display:none}.odgb button{flex:1}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 <script>(()=>{const fit=el=>{const n=Math.max((el.value||'').length,(el.placeholder||'').length,4);el.size=n+1};new MutationObserver(()=>{for(const el of document.querySelectorAll('main td input:not([type])'))fit(el)}).observe(document,{childList:true,subtree:true});document.addEventListener('input',e=>{if(e.target.matches&&e.target.matches('main td input:not([type])'))fit(e.target)})})()</script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js"></script>
 <script src="firebase-config.js"></script>
 </head>
 <body>
@@ -356,6 +371,8 @@ td input[type=date],td input[type=time]{min-width:9.5em}
 <main class="wrap">
  <div class="inst" id="inst" hidden><img src="ikone/ikona-192.png" alt=""><div><b>Imej Brin Kvintet kot aplikacijo</b><small>Odpre se z ikone, brez iskanja povezave.</small></div><button class="main" data-inst="go">Dodaj</button><button class="x" data-inst="hide" aria-label="Skrij">×</button></div>
  <p class="note" id="status">Nalagam podatke…</p>
+ <div id="cakaj" class="cakaj" role="status" hidden></div>
+ <div id="obv" class="cakaj obv" hidden></div>
  <section id="v-pesmi" hidden>
   <div class="split">
    <div class="panel">
@@ -486,7 +503,61 @@ const MV={gigs:mview,vaje:(()=>{const d=new Date();d.setDate(1);return d})()};
 const evs=c=>Object.entries(S[c]||{}).map(([id,v])=>({id,...v})).sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.time||'').localeCompare(String(b.time||'')));
 const gigs=()=>evs('gigs');
 const fmtD=s=>{if(!s)return'';const[y,m,d]=s.split('-').map(Number);const dt=new Date(y,m-1,d);return DN[(dt.getDay()+6)%7]+' '+d+'. '+m+'. '+y};
-function drawGigs(){drawEv('gigs');drawEv('vaje')}
+function drawGigs(){drawEv('gigs');drawEv('vaje');drawCaka()}
+// Potrditve: odgovori/{termin}_{uid} = {ev,email,ans:da|ne,t,at}. t je datum in ura ob potrditvi;
+// če se termin prestavi, stari odgovor ne velja več in član potrdi znova.
+let OD={},odOk=false,ME=null;
+const OWN=String((self.FIREBASE_CONFIG||{}).owner||'').toLowerCase(),low=v=>String(v||'').trim().toLowerCase();
+const evT=g=>(g.date||'')+' '+(g.time||'');
+const odOpen=g=>!!g.date&&g.date>=ymd(new Date())&&!!(g.place||g.name);
+function odOf(g,email){const a=Object.values(OD).find(a=>a.ev===g.id&&low(a.email)===email);
+ if(a&&a.t===evT(g))return a.ans;if(email===OWN)return'da';return a?'old':''}
+const mustAns=()=>odOk&&ME?['gigs','vaje'].flatMap(k=>evs(k).filter(g=>odOpen(g)&&!['da','ne'].includes(odOf(g,ME.email))).map(g=>({k,g}))):[];
+function odRow(g){if(!odOk||!ME||!(g.place||g.name))return'';
+ const open=odOpen(g),me=odOf(g,ME.email);
+ const seen=new Set(),ppl=Object.values(S.contacts).filter(k=>k.email).map(k=>({m:low(k.email),n:String(k.name||k.email).trim().split(/\s+/)[0]})).filter(p=>!seen.has(p.m)&&seen.add(p.m)).sort((a,b)=>a.n.localeCompare(b.n,'sl'));
+ const st=ppl.map(p=>({...p,a:odOf(g,p.m)}));
+ if(!open&&!Object.values(OD).some(a=>a.ev===g.id))return'';
+ const T={da:['da','✓','pride'],ne:['ne','✕','ne more']};
+ return `<tr class="odg" data-ev="${esc(g.id)}"><td colspan="5" data-l="">${open?`${me==='old'?'<p class="odgo">Termin je spremenjen, potrdi ga še enkrat.</p>':''}<div class="odgb"><button class="da" data-act="odg" data-id="${esc(g.id)}" data-a="da" aria-pressed="${me==='da'}">✓ Pridem</button><button class="ne" data-act="odg" data-id="${esc(g.id)}" data-a="ne" aria-pressed="${me==='ne'}">✕ Ne morem</button></div>`:''}
+  <div class="odgl">${st.map(p=>{const [c,z,t]=T[p.a]||['ni','?','še ni odgovora'];return `<span class="${c}" title="${esc(p.n)}: ${t}" aria-label="${esc(p.n)}: ${t}">${z} ${esc(p.n)}</span>`}).join('')}</div>${open&&pushOn()?`<div class="odgs"><button ${g.sent&&g.sentT===evT(g)?'':'class="main" '}data-act="obvesti" data-id="${esc(g.id)}">${g.sent&&g.sentT===evT(g)?'Obvesti še enkrat':g.sent?'Obvesti o spremembi':'Obvesti člane'}</button>${g.sent?`<small>Poslano ${esc(new Date(g.sent).toLocaleString('sl-SI',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'}))}</small>`:''}</div>`:''}</td></tr>`}
+function drawCaka(){drawObv();const l=mustAns(),e=$('#cakaj');e.hidden=!l.length;
+ e.innerHTML=l.length?`<span>Čaka te potrditev: ${l.length}</span><button class="main" data-act="goOdg" data-k="${l[0].k}" data-id="${esc(l[0].g.id)}">Poglej</button>`:''}
+// Obvestila na telefon: žeton naprave je v obvestila/{uid}_{…}, pošilja skripta na naslovu pushUrl.
+const PC=self.FIREBASE_CONFIG||{},pushOn=()=>!!(PC.vapidKey&&PC.pushUrl);
+const canPush=()=>'serviceWorker' in navigator&&'PushManager' in self&&'Notification' in self;
+let pushBad='';
+function drawObv(){const e=$('#obv');let t='';
+ if(pushOn()&&odOk&&ME){
+  if(!canPush()){if(/iPhone|iPad|iPod/.test(navigator.userAgent)||(/Mac/.test(navigator.platform)&&navigator.maxTouchPoints>1))t='<span>Za obvestila o novih špilih in vajah dodaj aplikacijo na domači zaslon in jo odpri od tam.</span>'}
+  else if(Notification.permission==='default')t='<span>Želiš obvestilo, ko je dodan nov špil ali vaja?</span><button class="main" data-act="pushOn">Vklopi obvestila</button>';
+  else if(Notification.permission==='denied')t='<span>Obvestila so izklopljena. Vklopiš jih v nastavitvah telefona ali brskalnika.</span>';
+  else if(pushBad)t=`<span>Obvestila na tej napravi ne delajo: ${esc(pushBad)}</span><button data-act="pushOn">Poskusi znova</button>`}
+ e.hidden=!t;e.innerHTML=t}
+async function pushReg(){if(!pushOn()||!canPush()||Notification.permission!=='granted'||!ME)return;const me=ME;
+ try{await navigator.serviceWorker.register('sw.js');const reg=await navigator.serviceWorker.ready;
+  const token=await firebase.messaging().getToken({vapidKey:PC.vapidKey,serviceWorkerRegistration:reg});
+  if(!token)throw new Error('ni žetona');
+  const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token)))].slice(0,10).map(x=>x.toString(16).padStart(2,'0')).join('');
+  await db.doc('obvestila/'+me.uid+'_'+h).set({email:me.email,token,at:Date.now()});pushBad=''}
+ catch(e){pushBad=String(e&&e.message||e)}
+ drawObv()}
+async function notify(id,btn){const k=S.gigs[id]?'gigs':'vaje',g=S[k][id];if(!g)return;btn.disabled=true;
+ try{const sn=await db.collection('obvestila').get(),dev=sn.docs.map(d=>({id:d.id,...d.data()}));
+  if(!dev.length){toast('Nihče še nima vklopljenih obvestil');return}
+  const old=g.sent&&g.sentT!==evT(g),title=(old?'Sprememba: ':g.sent?'Opomnik: ':'')+(k==='vaje'?'vaja ':'špil ')+fmtD(g.date)+(g.time?' ob '+g.time:'');
+  const res=await fetch(PC.pushUrl,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({idToken:await firebase.auth().currentUser.getIdToken(),tokens:dev.map(d=>d.token),title:title[0].toUpperCase()+title.slice(1),body:[g.place,g.name].filter(Boolean).join(' · ')+'. Potrdi, ali prideš.',hash:K[k].fn,tag:id})});
+  const out=await res.json();if(!out.ok)throw new Error(out.error||'neznana napaka');
+  for(const i of out.dead||[])db.doc('obvestila/'+dev[i].id).delete().catch(()=>{});
+  if(!out.sent)throw new Error(out.error||'nobena naprava ga ni sprejela');
+  const who=new Set(dev.filter((d,i)=>!(out.failed||[]).includes(i)).map(d=>low(d.email)));
+  put(k,id,{...S[k][id],sent:Date.now(),sentT:evT(g)});draw();
+  const miss=Object.values(S.contacts).filter(c=>c.email&&!who.has(low(c.email))).map(c=>String(c.name||c.email).trim().split(/\s+/)[0]);
+  toast('Poslano.'+(miss.length?' Brez obvestil: '+miss.join(', '):''))}
+ catch(e){toast('Obvestilo ni poslano: '+(e&&e.message||e))}finally{btn.disabled=false}}
+async function answer(id,ans){const g=S.gigs[id]||S.vaje[id];if(!g||!ME||!db)return;
+ try{await db.doc('odgovori/'+id+'_'+ME.uid).set({ev:id,email:ME.email,ans,t:evT(g),at:Date.now()});toast(ans==='da'?'Potrjeno: prideš':'Zapisano: ne moreš')}
+ catch(e){toast('Odgovor ni shranjen: '+(e&&e.message||e))}}
 function drawEv(k){const o=K[k],x=o.x,mv=MV[k];
  const all=evs(o.c),today=ymd(new Date());
  $('#mtitle'+x).textContent=MES[mv.getMonth()]+' '+mv.getFullYear();
@@ -503,7 +574,7 @@ function drawEv(k){const o=K[k],x=o.x,mv=MV[k];
  const f=(g,kf,ph,t)=>`<input${t?` type="${t}"`:''} data-c="${o.c}" data-id="${esc(g.id)}" data-f="${kf}" value="${esc(g[kf])}" placeholder="${ph}" aria-label="${ph}">`;
  $('#gigs'+x).innerHTML=`<table class="stack"><thead><tr><th>Datum</th><th>Ura</th><th>Kraj</th><th>${k==='vaje'?'Program':'Dogodek'}</th><th></th></tr></thead><tbody>${rows.map(g=>`<tr>
   <td class="dt">${f(g,'date','Datum','date')}</td><td style="width:110px">${f(g,'time','Ura','time')}</td><td>${f(g,'place','Kraj')}</td><td>${f(g,'name',o.what)}</td>
-  <td class="c"><button class="x" data-act="del" data-c="${o.c}" data-id="${esc(g.id)}" aria-label="Izbriši">×</button></td></tr>`).join('')}</tbody></table>`;
+  <td class="c"><button class="x" data-act="del" data-c="${o.c}" data-id="${esc(g.id)}" aria-label="Izbriši">×</button></td></tr>${odRow(g)}`).join('')}</tbody></table>`;
 }
 function gigText(k='gigs'){const o=K[k];return 'BRIN KVINTET – '+o.title+'\n'+evs(o.c).filter(g=>!g.date||g.date>=ymd(new Date())).map(g=>[fmtD(g.date),g.time,g.place,g.name].filter(Boolean).join(' | ')).join('\n')}
 function icsText(k='gigs'){const o=K[k];const e=s=>String(s||'').replace(/[\;,]/g,m=>'\\'+m).replace(/\n/g,'\\n');const now=new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z';
@@ -646,6 +717,10 @@ document.addEventListener('click',async e=>{
  if(a==='addGig'||a==='dayAdd'){const id=uid(),date=b.dataset.date||ymd(new Date());put(EO.c,id,{date,time:'',place:'',name:''});
   if(!$('#showpast'+EO.x).checked&&date<ymd(new Date()))$('#showpast'+EO.x).checked=true;draw();const el=document.querySelector(`[data-id="${id}"][data-f="place"]`);if(el)el.focus()}
  if(a==='goGig'){const g=S[EO.c][b.dataset.id];if(g&&g.date<ymd(new Date())&&!$('#showpast'+EO.x).checked){$('#showpast'+EO.x).checked=true;drawGigs()}const el=document.querySelector(`[data-c="${EO.c}"][data-id="${b.dataset.id}"][data-f="place"]`);if(el){el.scrollIntoView({block:'center'});el.focus()}}
+ if(a==='odg'){const s=`[data-act=odg][data-id="${b.dataset.id}"][data-a="${b.dataset.a}"]`;await answer(b.dataset.id,b.dataset.a);const n=document.querySelector(s);if(n&&document.activeElement===document.body)n.focus({preventScroll:true})}
+ if(a==='pushOn'){if(Notification.permission==='default')await Notification.requestPermission();drawObv();await pushReg()}
+ if(a==='obvesti'&&!document.body.classList.contains('ro'))await notify(b.dataset.id,b);
+ if(a==='goOdg'){location.hash='#'+K[b.dataset.k].fn;route();const n=document.querySelector(`tr.odg[data-ev="${b.dataset.id}"]`);if(n)n.scrollIntoView({block:'center'})}
  if(a==='mprev'||a==='mnext'){MV[EK].setMonth(MV[EK].getMonth()+(a==='mprev'?-1:1));drawGigs()}
  if(a==='mtoday'){MV[EK]=new Date();MV[EK].setDate(1);drawGigs()}
  if(a==='copyGigs')copy(gigText(EK));
@@ -669,13 +744,16 @@ function loaded(k){got[k]=true;if(Object.values(got).every(Boolean)){clearTimeou
  if(!C||!C.apiKey||!self.firebase){clearTimeout(timer);status.textContent='Baza še ni nastavljena (firebase-config.js).';return}
  firebase.initializeApp(C);const auth=firebase.auth();const fdb=firebase.firestore();
  db={collection:c=>fdb.collection(c),doc:k=>fdb.doc(k)};
- const OWNER=String(C.owner||'').toLowerCase();let isOwner=false,unLyr=null;
+ const OWNER=String(C.owner||'').toLowerCase();let isOwner=false,unLyr=null,unOd=null;
  const setRole=()=>{document.body.classList.toggle('ro',!isOwner);$('#ownp').hidden=!isOwner;
   const u=auth.currentUser;$('#auth').textContent=u?(innerWidth<=800?'Odjava':'Odjava ('+(u.email||'')+')'):'Prijava';$('#auth').title=u?(u.email||''):'';render()};
  $('#auth').onclick=()=>auth.currentUser?auth.signOut():auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>toast('Prijava ni uspela: '+(e&&e.message||e)));
  auth.onAuthStateChanged(u=>{isOwner=!!(u&&u.email&&u.email.toLowerCase()===OWNER);
+  ME=u&&u.email?{uid:u.uid,email:u.email.toLowerCase()}:null;if(unOd){unOd();unOd=null}OD={};odOk=false;
+  // Brez dovoljenja (ni član ali pravila še niso objavljena) se potrditve preprosto ne pokažejo.
+  const subOd=()=>{if(!unOd)unOd=fdb.collection('odgovori').onSnapshot(sn=>{OD={};sn.docs.forEach(d=>OD[d.id]=d.data());const first=!odOk;odOk=true;render();if(first)pushReg()},()=>{odOk=false;unOd=null;render()})};
   if(unLyr){unLyr();unLyr=null}for(const k in LYR)delete LYR[k];mergeLyr();S.contacts={};edKon=null;konSt=u?'load':'out';
-  const subLyr=()=>{unLyr=fdb.collection('lyrics').onSnapshot(sn=>{for(const k in LYR)delete LYR[k];S.contacts={};sn.docs.forEach(d=>{if(d.id.startsWith(KP))S.contacts[d.id.slice(KP.length)]=d.data();else LYR[d.id]=d.data().text||''});konSt='ok';mergeLyr();render();stRefresh()},()=>{konSt='no';render();stRefresh();
+  const subLyr=()=>{unLyr=fdb.collection('lyrics').onSnapshot(sn=>{for(const k in LYR)delete LYR[k];S.contacts={};sn.docs.forEach(d=>{if(d.id.startsWith(KP))S.contacts[d.id.slice(KP.length)]=d.data();else LYR[d.id]=d.data().text||''});konSt='ok';subOd();mergeLyr();render();stRefresh()},()=>{konSt='no';render();stRefresh();
    // morda ga skrbnik ravno dodaja na seznam: poskusi znova brez osveževanja strani
    const t=setTimeout(subLyr,20000);unLyr=()=>clearTimeout(t)})};
   if(u)subLyr();
