@@ -655,10 +655,15 @@ let noter=false,NOTE={},noteBusy='',noteFor=null,noteZ=100;
 const PG={},NOTE_MAX=12,NOTE_B=900000,NC='brin-note';
 const pgKey=id=>new URL('./_note/'+ME.uid+'_'+id,location.href).href;
 const pgCache=async()=>{try{return await caches.open(NC)}catch(e){return null}};
+// Stran prenesemo mimo Firestorovega predpomnilnika (REST), da ni v telefonu shranjena dvakrat.
+async function pgGet(id){const k='noteStrani/'+ME.uid+'_'+id;
+ try{const r=await fetch('https://firestore.googleapis.com/v1/projects/'+PC.projectId+'/databases/(default)/documents/'+k,{headers:{Authorization:'Bearer '+await firebase.auth().currentUser.getIdToken()},cache:'no-store',signal:AbortSignal.timeout(30000)});
+  if(r.ok)return new Blob([Uint8Array.from(atob((await r.json()).fields.d.bytesValue),x=>x.charCodeAt(0))],{type:'image/jpeg'})}catch(e){}
+ const d=await db.doc(k).get({source:'cache'});if(!d.exists)throw new Error('strani ni');return new Blob([d.data().d.toUint8Array()],{type:'image/jpeg'})}
 // Stran se nikoli ne spremeni (nova slika dobi nov id), zato jo naprava hrani in je na odru takoj na voljo.
 function pgUrl(id){return PG[id]||(PG[id]=(async()=>{const me=ME,k=pgKey(id),c=await pgCache();let b=null;
   const hit=c&&await c.match(k).catch(()=>null);if(hit)b=await hit.blob();
-  else{const d=await db.doc('noteStrani/'+me.uid+'_'+id).get();if(!d.exists)throw new Error('strani ni');b=new Blob([d.data().d.toUint8Array()],{type:'image/jpeg'});if(c&&ME===me)await c.put(k,new Response(b)).catch(()=>{})}
+  else{b=await pgGet(id);if(c&&ME===me)await c.put(k,new Response(b)).catch(()=>{})}
   if(ME!==me)throw new Error('odjava');return URL.createObjectURL(b)})().catch(e=>{delete PG[id];throw e}))}
 function pgDrop(id){const p=PG[id];delete PG[id];if(p)p.then(u=>URL.revokeObjectURL(u)).catch(()=>{});if(ME){const k=pgKey(id);pgCache().then(c=>c&&c.delete(k)).catch(()=>{})}}
 function noteReset(wipe){noter=false;NOTE={};noteBusy='';noteFor=null;for(const id in PG){PG[id].then(u=>URL.revokeObjectURL(u)).catch(()=>{});delete PG[id]}if(wipe)try{caches.delete(NC).catch(()=>{})}catch(e){}}
@@ -692,12 +697,15 @@ const noteSave=(id,pages)=>track(pages.length?noteRef(id).set({uid:ME.uid,song:i
 const pgDel=ids=>{for(const i of ids){db.doc('noteStrani/'+ME.uid+'_'+i).delete().catch(()=>{});pgDrop(i)}};
 // Note naložimo v telefon vnaprej (vse pesmi), da so na odru tudi brez signala.
 let allN=0;
-async function noteAll(){const n=++allN,me=ME;if(!noter||!me)return;const c=await pgCache();if(!c)return;
- const ids=Object.values(NOTE).flatMap(x=>x.pages.map(p=>p.id));let k=0;NS=[0,ids.length];
+async function noteAll(prune){const n=++allN,me=ME;if(!noter||!me)return;const c=await pgCache();if(!c)return;
+ const ids=Object.values(NOTE).flatMap(x=>x.pages.map(p=>p.id));let k=0;
+ // Kar je bilo na drugi napravi izbrisano, izgine tudi tu (samo po podatkih s strežnika).
+ if(prune&&!noteBusy){const ok=new Set(ids.map(pgKey));for(const r of await c.keys())if(!ok.has(r.url))await c.delete(r)}
+ NS=[0,ids.length];
  for(const id of ids){if(n!==allN||ME!==me)return;try{const key=pgKey(id);
-   if(!await c.match(key)){const d=await db.doc('noteStrani/'+me.uid+'_'+id).get();if(!d.exists||ME!==me)continue;await c.put(key,new Response(new Blob([d.data().d.toUint8Array()],{type:'image/jpeg'})))}
+   if(!await c.match(key)){const b=await pgGet(id);if(ME!==me)return;await c.put(key,new Response(b))}
    NS=[++k,ids.length];offUi()}catch(e){if(!net())break}}
- offUi();if(net()&&navigator.serviceWorker&&navigator.serviceWorker.controller)for(const f of ['pdf.min.mjs','pdf.worker.min.mjs'])fetch('pdfjs/'+f).catch(()=>{})}
+ offUi();if(net()&&navigator.serviceWorker&&navigator.serviceWorker.controller)for(const f of ['pdf.min.mjs','pdf.worker.min.mjs'])caches.match(new URL('pdfjs/'+f,document.baseURI).href).then(h=>h||fetch('pdfjs/'+f)).catch(()=>{})}
 async function noteUpload(id,files){if(!files.length||!noter||noteBusy)return;const me=ME,done=[];
  try{noteSay('Pripravljam strani…');const out=[],have=(NOTE[id]?NOTE[id].pages:[]).length;
   for(const f of files)await filePages(f,NOTE_MAX-have-out.length,out);
@@ -904,7 +912,7 @@ function loaded(k){got[k]=true;if(Object.values(got).every(Boolean)){clearTimeou
   // Seznam members/note bere samo, kdor je na njem (in lastnik); drugim ostanejo besedila.
   const subNote=()=>{if(unNote.length)return;const me=ME;let on=null;
    unNote.push(()=>on&&on(),fdb.doc('members/note').onSnapshot(d=>{const l=((d.exists&&d.data().emails)||[]).map(low);if(isOwner&&document.activeElement!==$('#noters'))$('#noters').value=l.join(', ');
-    const is=l.includes(me.email);if(is&&!on)on=fdb.collection('note').where('uid','==',me.uid).onSnapshot(sn=>{NOTE={};sn.docs.forEach(d=>{const n=d.data();if(n.pages&&n.pages.length)NOTE[n.song]=n});noter=true;noteAll();render();stRefresh();if(!$('#stage').hidden)notePre()},()=>{on=null;noter=false;render();stRefresh()});
+    const is=l.includes(me.email);if(is&&!on)on=fdb.collection('note').where('uid','==',me.uid).onSnapshot(sn=>{NOTE={};sn.docs.forEach(d=>{const n=d.data();if(n.pages&&n.pages.length)NOTE[n.song]=n});noter=true;noteAll(!sn.metadata.fromCache&&!sn.metadata.hasPendingWrites);render();stRefresh();if(!$('#stage').hidden)notePre()},()=>{on=null;noter=false;render();stRefresh()});
     if(!is&&on){on();on=null;noter=false;NOTE={};render();stRefresh()}},()=>{if(on)on();on=null;unNote=[];noter=false;render();stRefresh()}))};
   if(unLyr){unLyr();unLyr=null}for(const k in LYR)delete LYR[k];mergeLyr();S.contacts={};edKon=null;konSt=u?'load':'out';
   const subLyr=()=>{unLyr=fdb.collection('lyrics').onSnapshot({includeMetadataChanges:true},sn=>{

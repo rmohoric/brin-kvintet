@@ -1,21 +1,23 @@
 // Delo brez interneta in obvestila na telefon.
 // Stran se vedno najprej poskusi naložiti z interneta (da je najnovejša), brez signala pa iz telefona.
 // Podatke (pesmi, špili …) hrani Firestore sam, slike not pa stran v predalu brin-note; tega se tu ne dotikamo.
-// Ob spremembi seznama ali različice Firebase povečaj številko.
-const APP = 'brin-app-1';
+// Predal ostane isti tudi po posodobitvi: prenese se samo, kar še manjka, odstrani samo stara različica Firebase.
+const APP = 'brin-app';
 const SHELL = ['./', 'firebase-config.js', 'manifest.webmanifest', 'ikone/ikona-192.png', 'ikone/apple-touch-icon.png'];
-const FB = 'https://www.gstatic.com/firebasejs/';
-const SDK = ['app', 'auth', 'firestore', 'messaging'].map(n => FB + '10.14.1/firebase-' + n + '-compat.js');
+const FB = 'https://www.gstatic.com/firebasejs/', FBV = FB + '10.14.1/'; // ista različica kot v index.html
+const SDK = ['app', 'auth', 'firestore', 'messaging'].map(n => FBV + 'firebase-' + n + '-compat.js');
 const FONTS = 'https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap';
 
+const missing = async (c, u) => { if (!await c.match(u)) await c.add(new Request(u, { mode: 'cors' })); };
 async function fonts(c) {
+  if (await c.match(FONTS)) return;
   const r = await fetch(FONTS, { mode: 'cors' });
   if (!r.ok) return;
   const css = await r.clone().text();
-  await c.put(FONTS, r);
   // samo latinica (latin-ext ima č, š, ž)
   const urls = new Set([...css.matchAll(/\/\* latin(?:-ext)? \*\/[^}]*?url\((https:[^)]+)\)/g)].map(m => m[1]));
-  await Promise.all([...urls].map(u => c.add(new Request(u, { mode: 'cors' }))));
+  await Promise.all([...urls].map(u => missing(c, u)));
+  await c.put(FONTS, r);
 }
 self.addEventListener('install', e => {
   self.skipWaiting();
@@ -23,13 +25,14 @@ self.addEventListener('install', e => {
     const c = await caches.open(APP);
     await Promise.all([
       ...SHELL.map(u => c.add(new Request(u, { cache: 'no-cache' }))),
-      ...SDK.map(u => c.add(new Request(u, { mode: 'cors' }))),
+      ...SDK.map(u => missing(c, u)),
       fonts(c).catch(() => {}) // brez pisav stran vseeno dela
     ]);
   })());
 });
 self.addEventListener('activate', e => e.waitUntil((async () => {
-  for (const k of await caches.keys()) if (k.startsWith('brin-app-') && k !== APP) await caches.delete(k);
+  const c = await caches.open(APP);
+  for (const r of await c.keys()) if (r.url.startsWith(FB) && !r.url.startsWith(FBV)) await c.delete(r);
   await self.clients.claim();
 })()));
 
