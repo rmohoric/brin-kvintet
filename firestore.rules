@@ -16,6 +16,29 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/members/sound)
         && request.auth.token.email in get(/databases/$(database)/documents/members/sound).data.emails);
     }
+    // Note: kdor je na seznamu members/note, namesto besedil vidi svoje note; nalaga in bere samo svoje.
+    function noter() {
+      return member() && exists(/databases/$(database)/documents/members/note)
+        && request.auth.token.email in get(/databases/$(database)/documents/members/note).data.emails;
+    }
+    match /members/note { allow get: if noter(); }
+    match /note/{id} {
+      allow read, delete: if noter() && resource.data.uid == request.auth.uid;
+      allow create, update: if noter()
+        && request.resource.data.keys().hasOnly(['uid', 'song', 'pages', 'at'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.song is string
+        && id == request.auth.uid + '_' + request.resource.data.song
+        && request.resource.data.pages is list
+        && request.resource.data.pages.size() > 0 && request.resource.data.pages.size() <= 12
+        && request.resource.data.at is number;
+    }
+    match /noteStrani/{id} {
+      allow get, delete: if noter() && id.matches(request.auth.uid + '_[0-9a-z]+');
+      allow create: if noter() && id.matches(request.auth.uid + '_[0-9a-z]+')
+        && request.resource.data.keys().hasOnly(['d'])
+        && request.resource.data.d is bytes && request.resource.data.d.size() <= 900000;
+    }
     match /members/sound { allow read: if soundAdmin(); }
     match /ozvocenje/main/{coll}/{id} {
       allow read: if request.auth != null;
@@ -46,8 +69,10 @@ service cloud.firestore {
     }
     match /members/{id} { allow read, write: if owner(); }
     match /{coll}/{id} {
-      allow read: if coll != 'lyrics' && coll != 'members' && coll != 'odgovori' && coll != 'obvestila';
-      allow write: if owner() && coll != 'odgovori' && coll != 'obvestila';
+      allow read: if coll != 'lyrics' && coll != 'members' && coll != 'odgovori' && coll != 'obvestila'
+        && coll != 'note' && coll != 'noteStrani';
+      allow write: if owner() && coll != 'odgovori' && coll != 'obvestila'
+        && coll != 'note' && coll != 'noteStrani';
     }
   }
 }
