@@ -308,9 +308,23 @@ td input[type=date],td input[type=time]{min-width:9.5em}
 .btnlike{display:inline-flex;align-items:center;min-height:44px;padding:8px 18px;border:1.5px solid var(--line);border-radius:6px;font-weight:600}
 .ro .own{display:none!important}
 @media(prefers-reduced-motion:reduce){.livetag{animation:none}}
+#openhelp{max-width:440px;width:calc(100% - 32px);border:1px solid var(--line);border-top:4px solid var(--wine);border-radius:10px;padding:20px;background:var(--card);color:var(--ink)}
+#openhelp::backdrop{background:rgba(5,8,14,.7)}
+#openhelp h2{font-size:28px}#openhelp p{margin:12px 0}#openhelp input{width:100%}
+.ohgo{display:block;text-align:center;background:var(--wine);color:#fff;font-weight:700;text-decoration:none;padding:13px;border-radius:6px}.ohgo[hidden]{display:none}
+.ohb{display:flex;gap:8px;margin-top:12px}.ohb button{flex:1;border-radius:6px}.ohn{color:var(--mut);font-size:14px}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 <script>(()=>{const fit=el=>{const n=Math.max((el.value||'').length,(el.placeholder||'').length,4);el.size=n+1};new MutationObserver(()=>{for(const el of document.querySelectorAll('main td input:not([type])'))fit(el)}).observe(document,{childList:true,subtree:true});document.addEventListener('input',e=>{if(e.target.matches&&e.target.matches('main td input:not([type])'))fit(e.target)})})()</script>
+<dialog id="openhelp" aria-labelledby="ohh">
+ <h2 id="ohh">Za prijavo odpri v brskalniku</h2>
+ <p>V tem oknu Google prijava ne deluje. To se zgodi, če povezavo odpreš znotraj aplikacije, na primer Instagrama ali Messengerja, ali če brskalnik blokira okno za prijavo.</p>
+ <a id="ohgo" class="ohgo">Odpri v brskalniku</a>
+ <p>Če se ne odpre, kopiraj povezavo in jo prilepi v Chrome ali Safari:</p>
+ <input id="ohurl" readonly aria-label="Povezava do aplikacije">
+ <div class="ohb"><button id="ohcopy">Kopiraj povezavo</button><button id="ohx">Zapri</button></div>
+ <p class="ohn">Špile, vaje, pesmi in setliste vidiš tudi brez prijave. Prijava je za besedila.</p>
+</dialog>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
@@ -612,6 +626,17 @@ function route(){const h=(location.hash||'#spili').slice(1),v=['spili','vaje','p
  for(const a of document.querySelectorAll('nav a'))a.toggleAttribute('aria-current',a.getAttribute('href')==='#'+v),a.getAttribute('href')==='#'+v&&a.setAttribute('aria-current','page');}
 $('#showpast').addEventListener('change',drawGigs);$('#showpast-v').addEventListener('change',drawGigs);$('#sq').addEventListener('input',drawSongs);addEventListener('hashchange',route);route();draw();
 
+// Brskalniki znotraj aplikacij (Instagram, Messenger ...): Google prijava tam ne deluje, zato člana pošljemo v Chrome/Safari.
+const UA=navigator.userAgent,IOS=/iPhone|iPad|iPod/.test(UA),AND=/Android/.test(UA);
+function inApp(){return /FBAN|FBAV|FB_IAB|Instagram|Messenger|Snapchat|LinkedInApp|musical_ly|BytedanceWebview|TikTok|\bLine\//i.test(UA)||(AND&&/; wv\)/.test(UA))||(IOS&&!/Safari\//.test(UA)&&!navigator.standalone)}
+const APPURL=location.origin+location.pathname;
+function openHelp(){const a=$('#ohgo'),u=APPURL.replace(/^https?:\/\//,'');
+ a.hidden=!((IOS||AND)&&inApp());
+ a.href=AND?'intent://'+u+'#Intent;scheme=https;end':/Instagram/i.test(UA)?'instagram://extbrowser/?url='+encodeURIComponent(APPURL):'x-safari-https://'+u;
+ $('#ohurl').value=APPURL;$('#openhelp').showModal()}
+$('#ohcopy').onclick=async()=>{const i=$('#ohurl'),b=$('#ohcopy');i.focus();i.select();let ok=false;try{await navigator.clipboard.writeText(APPURL);ok=true}catch(e){try{ok=document.execCommand('copy')}catch(_){}}b.textContent=ok?'Kopirano':'Označi in kopiraj';setTimeout(()=>{b.textContent='Kopiraj povezavo'},2500)};
+$('#ohx').onclick=()=>$('#openhelp').close();
+
 const status=$('#status');
 const got=Object.fromEntries(COLL.map(c=>[c,false]));
 const timer=setTimeout(()=>{if(!Object.values(got).every(Boolean))status.textContent='Shramba se ne odziva. Spremembe se morda ne bodo shranile; poskusi znova kasneje.'},10000);
@@ -626,7 +651,12 @@ function loaded(k){got[k]=true;if(Object.values(got).every(Boolean)){clearTimeou
  const OWNER=String(C.owner||'').toLowerCase();let isOwner=false,unLyr=null;
  const setRole=()=>{document.body.classList.toggle('ro',!isOwner);$('#ownp').hidden=!isOwner;
   const u=auth.currentUser;$('#auth').textContent=u?(innerWidth<=800?'Odjava':'Odjava ('+(u.email||'')+')'):'Prijava';$('#auth').title=u?(u.email||''):'';render()};
- $('#auth').onclick=()=>auth.currentUser?auth.signOut():auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>toast('Prijava ni uspela: '+(e&&e.message||e)));
+ $('#auth').onclick=()=>{if(auth.currentUser)return auth.signOut();
+  if(inApp())return openHelp();
+  auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>{const c=e&&e.code||'';
+   if(c==='auth/popup-closed-by-user'||c==='auth/cancelled-popup-request')return;
+   if(c==='auth/popup-blocked'||c==='auth/web-storage-unsupported'||c==='auth/operation-not-supported-in-this-environment')return openHelp();
+   toast('Prijava ni uspela: '+(e&&e.message||e))})};
  auth.onAuthStateChanged(u=>{isOwner=!!(u&&u.email&&u.email.toLowerCase()===OWNER);
   if(unLyr){unLyr();unLyr=null}for(const k in LYR)delete LYR[k];mergeLyr();
   if(u)unLyr=fdb.collection('lyrics').onSnapshot(sn=>{for(const k in LYR)delete LYR[k];sn.docs.forEach(d=>LYR[d.id]=d.data().text||'');mergeLyr();render()},()=>{});
